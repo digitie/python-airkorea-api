@@ -27,6 +27,8 @@ def test_supported_endpoints_covers_all_airkorea_openapi_groups() -> None:
     assert "getMinuDustFrcstDspth50Over" in endpoints
 
 
+# 파라미터 대응만 보는 부분 행이다. 형식 변경 검사는 test_schema_drift.py가 본다.
+@pytest.mark.filterwarnings("ignore::airkorea.AirKoreaSchemaDriftWarning")
 async def test_statistics_methods_map_params_and_models() -> None:
     session = FakeSession(
         [
@@ -70,7 +72,9 @@ async def test_statistics_methods_map_params_and_models() -> None:
             ),
         ]
     )
-    client = AirKoreaClient(service_key="KEY", session=session, retries=0)
+    client = AirKoreaClient(
+        service_key="KEY", session=session, retries=0, schema_drift="warn"
+    )
 
     sido = await client.sido_average_stats(
         item_code=Pollutant.PM25,
@@ -101,6 +105,8 @@ async def test_statistics_methods_map_params_and_models() -> None:
     assert session.calls[3].url.endswith("/ArpltnStatsSvc/getMsrstnAcctoRMmrg")
 
 
+# 파라미터 대응만 보는 부분 행이다. 형식 변경 검사는 test_schema_drift.py가 본다.
+@pytest.mark.filterwarnings("ignore::airkorea.AirKoreaSchemaDriftWarning")
 async def test_remaining_airkorea_services_map_params_and_models() -> None:
     session = FakeSession(
         [
@@ -207,7 +213,9 @@ async def test_remaining_airkorea_services_map_params_and_models() -> None:
             ),
         ]
     )
-    client = AirKoreaClient(service_key="KEY", session=session, retries=0)
+    client = AirKoreaClient(
+        service_key="KEY", session=session, retries=0, schema_drift="warn"
+    )
 
     ozone = await client.ozone_advisories(year=2026)
     yellow_dust = await client.yellow_dust_advisories(year="2026")

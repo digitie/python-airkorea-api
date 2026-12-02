@@ -1,0 +1,257 @@
+{
+  "_note": "2026-12-02 live 읽기 전용 GET 표본(값은 공개 측정·측정소 정보). 키 집합은 행마다 키가 나온 횟수.",
+  "endpoints": {
+    "getMsrstnAcctoRltmMesureDnsty": {
+      "method": "station_measurements",
+      "rows": 5,
+      "key_counts": {
+        "coFlag": 5,
+        "coGrade": 5,
+        "coValue": 5,
+        "dataTime": 5,
+        "khaiGrade": 5,
+        "khaiValue": 5,
+        "mangName": 5,
+        "no2Flag": 5,
+        "no2Grade": 5,
+        "no2Value": 5,
+        "o3Flag": 5,
+        "o3Grade": 5,
+        "o3Value": 5,
+        "pm10Flag": 5,
+        "pm10Grade": 5,
+        "pm10Grade1h": 5,
+        "pm10Value": 5,
+        "pm10Value24": 5,
+        "pm25Flag": 5,
+        "pm25Grade": 5,
+        "pm25Grade1h": 5,
+        "pm25Value": 5,
+        "pm25Value24": 5,
+        "so2Flag": 5,
+        "so2Grade": 5,
+        "so2Value": 5
+      },
+      "sample_row": {
+        "pm25Grade1h": "2",
+        "pm10Value24": "46",
+        "so2Value": "0.005",
+        "pm10Grade1h": "2",
+        "o3Grade": "1",
+        "pm10Value": "54",
+        "pm25Flag": null,
+        "khaiGrade": "3",
+        "pm25Value": "35",
+        "no2Flag": null,
+        "mangName": "도시대기",
+        "no2Value": "0.062",
+        "so2Grade": "1",
+        "coFlag": null,
+        "khaiValue": "102",
+        "coValue": "0.9",
+        "pm10Flag": null,
+        "no2Grade": "3",
+        "pm25Value24": "26",
+        "o3Flag": null,
+        "pm25Grade": "2",
+        "so2Flag": null,
+        "coGrade": "1",
+        "dataTime": "2026-12-02 19:00",
+        "pm10Grade": "2",
+        "o3Value": "0.006"
+      }
+    },
+    "getCtprvnRltmMesureDnsty": {
+      "method": "sido_measurements",
+      "rows": 10,
+      "key_counts": {
+        "coFlag": 10,
+        "coGrade": 10,
+        "coValue": 10,
+        "dataTime": 10,
+        "khaiGrade": 10,
+        "khaiValue": 10,
+        "mangName": 10,
+        "no2Flag": 10,
+        "no2Grade": 10,
+        "no2Value": 10,
+        "o3Flag": 10,
+        "o3Grade": 10,
+        "o3Value": 10,
+        "pm10Flag": 10,
+        "pm10Grade": 10,
+        "pm10Grade1h": 10,
+        "pm10Value": 10,
+        "pm10Value24": 10,
+        "pm25Flag": 10,
+        "pm25Grade": 10,
+        "pm25Grade1h": 10,
+        "pm25Value": 10,
+        "pm25Value24": 10,
+        "sidoName": 10,
+        "so2Flag": 10,
+        "so2Grade": 10,
+        "so2Value": 10,
+        "stationName": 10
+      },
+      "sample_row": {
+        "pm25Grade1h": "3",
+        "pm10Value24": "48",
+        "so2Value": "0.003",
+        "pm10Grade1h": "2",
+        "pm10Value": "63",
+        "o3Grade": "1",
+        "pm25Flag": null,
+        "khaiGrade": "3",
+        "pm25Value": "44",
+        "no2Flag": null,
+        "mangName": "도시대기",
+        "stationName": "중구",
+        "no2Value": "0.061",
+        "so2Grade": "1",
+        "coFlag": null,
+        "khaiValue": "102",
+        "coValue": "0.9",
+        "pm10Flag": null,
+        "sidoName": "서울",
+        "pm25Value24": "27",
+        "no2Grade": "3",
+        "o3Flag": null,
+        "pm25Grade": "2",
+        "so2Flag": null,
+        "coGrade": "1",
+        "dataTime": "2026-12-02 19:00",
+        "pm10Grade": "2",
+        "o3Value": "0.003"
+      }
+    },
+    "getUnityAirEnvrnIdexSnstiveAboveMsrstnList": {
+      "method": "unhealthy_stations",
+      "rows": 10,
+      "key_counts": {
+        "addr": 10,
+        "stationName": 10
+      },
+      "sample_row": {
+        "addr": "경남 거제시 옥포로2길 55 (옥포동) 경남 옥포항 내",
+        "stationName": "옥포항"
+      }
+    },
+    "getMinuDustFrcstDspth": {
+      "method": "forecast_notices",
+      "rows": 10,
+      "key_counts": {
+        "actionKnack": 10,
+        "dataTime": 10,
+        "imageUrl1": 10,
+        "imageUrl2": 10,
+        "imageUrl3": 10,
+        "imageUrl4": 10,
+        "imageUrl5": 10,
+        "imageUrl6": 10,
+        "informCause": 10,
+        "informCode": 10,
+        "informData": 10,
+        "informGrade": 10,
+        "informOverall": 10
+      },
+      "sample_row": {
+        "imageUrl4": "https://www.airkorea.or.kr/dustImage/2026/12/01/17/09km/AQF.20261130.NIER_09_01.PM2P5.1hsp.2026120121.png",
+        "informCode": "PM25",
+        "imageUrl5": "https://www.airkorea.or.kr/dustImage/2026/12/01/17/09km/AQF.20261130.NIER_09_01.PM2P5.1hsp.2026120203.png",
+        "imageUrl6": "https://www.airkorea.or.kr/dustImage/2026/12/01/17/09km/AQF.20261130.NIER_09_01.PM2P5.1hsp.2026120209.png",
+        "actionKnack": null,
+        "informCause": "○ 대부분 남서부 지역은 전일 유입된 국외 미세먼지가 대기 정체로 잔류하여 오전에 농도가 높겠으나, 이후 원활한 연직(상·하층) 확산과 청정 남풍 기류로 농도가 감소하여 일평균 농도는 '보통'으로 예상됩니다. 대부분 중부 지역은 남쪽에서 농도가 이류하여 오후부터 농도가 상승하겠으나, 일평균 농도는 '보통'으로 예상됩니다.",
+        "informOverall": "○ 전 권역이 '좋음'∼'보통'으로 예상됩니다. 다만, 호남권은 오전까지 '나쁨'으로 예상됩니다.",
+        "informData": "2026-12-02",
+        "informGrade": "서울 : 보통,제주 : 좋음,전남 : 보통,전북 : 보통,광주 : 보통,경남 : 보통,경북 : 보통,울산 : 보통,대구 : 보통,부산 : 보통,충남 : 보통,충북 : 보통,세종 : 보통,대전 : 보통,영동 : 좋음,영서 : 보통,경기남부 : 보통,경기북부 : 보통,인천 : 보통",
+        "dataTime": "2026-12-01 17시 발표",
+        "imageUrl3": "https://www.airkorea.or.kr/dustImage/2026/12/01/17/09km/AQF.20261130.NIER_09_01.PM10.1hsp.2026120209.png",
+        "imageUrl2": "https://www.airkorea.or.kr/dustImage/2026/12/01/17/09km/AQF.20261130.NIER_09_01.PM10.1hsp.2026120203.png",
+        "imageUrl1": "https://www.airkorea.or.kr/dustImage/2026/12/01/17/09km/AQF.20261130.NIER_09_01.PM10.1hsp.2026120121.png"
+      }
+    },
+    "getMinuDustWeekFrcstDspth": {
+      "method": "weekly_forecasts",
+      "rows": 1,
+      "key_counts": {
+        "frcstFourCn": 1,
+        "frcstFourDt": 1,
+        "frcstOneCn": 1,
+        "frcstOneDt": 1,
+        "frcstThreeCn": 1,
+        "frcstThreeDt": 1,
+        "frcstTwoCn": 1,
+        "frcstTwoDt": 1,
+        "gwthcnd": 1,
+        "presnatnDt": 1
+      },
+      "sample_row": {
+        "frcstFourDt": "2026-12-07",
+        "frcstThreeDt": "2026-12-06",
+        "frcstTwoCn": "서울 : 낮음, 인천 : 높음, 경기북부 : 낮음, 경기남부 : 낮음, 강원영서 : 낮음, 강원영동 : 낮음, 대전 : 낮음, 세종 : 낮음, 충남 : 낮음, 충북 : 낮음, 광주 : 낮음, 전북 : 낮음, 전남 : 낮음, 부산 : 낮음, 대구 : 낮음, 울산 : 낮음, 경북 : 낮음, 경남 : 낮음, 제주 : 낮음, 신뢰도 : 낮음",
+        "gwthcnd": "[12월 4일∼12월 7일] (4일) 전일 잔류 미세먼지와 국내 발생 미세먼지가 대기 정체로 축적되어 서쪽지역에서 농도가 일시적으로 높아지겠으나, 일평균 농도는 전 권역에서 '낮음'이 예상됩니다. (5일) 전일 잔류 미세먼지와 국내 발생 미세먼지가 대기 정체로 축적되어 '인천'에서 높음이 예상됩니다. (6~7일) 강수 및 원활한 대기확산으로 전 권역 '낮음'이 예상됩니다.",
+        "frcstTwoDt": "2026-12-05",
+        "frcstFourCn": "서울 : 낮음, 인천 : 낮음, 경기북부 : 낮음, 경기남부 : 낮음, 강원영서 : 낮음, 강원영동 : 낮음, 대전 : 낮음, 세종 : 낮음, 충남 : 낮음, 충북 : 낮음, 광주 : 낮음, 전북 : 낮음, 전남 : 낮음, 부산 : 낮음, 대구 : 낮음, 울산 : 낮음, 경북 : 낮음, 경남 : 낮음, 제주 : 낮음, 신뢰도 : 높음",
+        "frcstThreeCn": "서울 : 낮음, 인천 : 낮음, 경기북부 : 낮음, 경기남부 : 낮음, 강원영서 : 낮음, 강원영동 : 낮음, 대전 : 낮음, 세종 : 낮음, 충남 : 낮음, 충북 : 낮음, 광주 : 낮음, 전북 : 낮음, 전남 : 낮음, 부산 : 낮음, 대구 : 낮음, 울산 : 낮음, 경북 : 낮음, 경남 : 낮음, 제주 : 낮음, 신뢰도 : 높음",
+        "frcstOneDt": "2026-12-04",
+        "frcstOneCn": "서울 : 낮음, 인천 : 낮음, 경기북부 : 낮음, 경기남부 : 낮음, 강원영서 : 낮음, 강원영동 : 낮음, 대전 : 낮음, 세종 : 낮음, 충남 : 낮음, 충북 : 낮음, 광주 : 낮음, 전북 : 낮음, 전남 : 낮음, 부산 : 낮음, 대구 : 낮음, 울산 : 낮음, 경북 : 낮음, 경남 : 낮음, 제주 : 낮음, 신뢰도 : 낮음",
+        "presnatnDt": "2026-12-01"
+      }
+    },
+    "getMsrstnList": {
+      "method": "stations",
+      "rows": 10,
+      "key_counts": {
+        "addr": 10,
+        "dmX": 10,
+        "dmY": 10,
+        "item": 10,
+        "mangName": 10,
+        "stationName": 10,
+        "year": 10
+      },
+      "sample_row": {
+        "dmX": "37.564639",
+        "item": "SO2, CO, O3, NO2, PM10, PM2.5",
+        "mangName": "도시대기",
+        "year": "1995",
+        "addr": "서울 중구 덕수궁길 15 시청서소문별관 3동",
+        "stationName": "중구",
+        "dmY": "126.975961"
+      }
+    },
+    "getNearbyMsrstnList": {
+      "method": "nearby_stations",
+      "rows": 3,
+      "key_counts": {
+        "addr": 3,
+        "stationName": 3,
+        "tm": 3
+      },
+      "sample_row": {
+        "tm": 0.5,
+        "addr": "서울 종로구 종로35가길 19 종로5,6가 동 주민센터",
+        "stationName": "종로구"
+      }
+    },
+    "getTMStdrCrdnt": {
+      "method": "tm_coordinates",
+      "rows": 1,
+      "key_counts": {
+        "sggName": 1,
+        "sidoName": 1,
+        "tmX": 1,
+        "tmY": 1,
+        "umdName": 1
+      },
+      "sample_row": {
+        "sggName": "종로구",
+        "umdName": "혜화동",
+        "tmX": "200089.126044",
+        "tmY": "453946.42329",
+        "sidoName": "서울특별시"
+      }
+    }
+  }
+}

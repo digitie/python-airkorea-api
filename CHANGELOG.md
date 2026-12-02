@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-02 — 형식 변경 감지
+
+타입 메서드가 응답마다 endpoint별 "모델 필드 → 원천 alias" 표로 형식 변경을 검사한다. 원천이
+보내던 필드가 모든 행에서 키째로 사라지면 조용히 `None`을 채우지 않고 `AirKoreaSchemaDriftError`
+(`AirKoreaParseError` 하위)를 낸다. 값이 빈 것·희소 필드·새 키 추가는 실패가 아니다.
+`AirKoreaClient(schema_drift="warn")`으로 경고(`AirKoreaSchemaDriftWarning`)만 받을 수 있다(기본 raise).
+정상 resultCode인데 `body`가 없거나 `items` 없이 `totalCount>0`이면 빈 목록 대신 `AirKoreaParseError`.
+2026-12-02 실제 응답 표본(8개 endpoint)을 `tests/data/`에 남겼다.
+
 ## 2026-10-23 — 원문 재해석 API 공개
 
 기존 파서를 `parse_measurement`로 공개하고 HTTP client도 같은 함수를 사용한다.

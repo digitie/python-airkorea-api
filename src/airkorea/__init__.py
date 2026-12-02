@@ -52,6 +52,8 @@ from airkorea.exceptions import (
     AirKoreaParseError,
     AirKoreaRateLimitError,
     AirKoreaRequestError,
+    AirKoreaSchemaDriftError,
+    AirKoreaSchemaDriftWarning,
     AirKoreaServerError,
 )
 from airkorea.metadata import (
@@ -105,6 +107,8 @@ __all__ = [
     "AirKoreaPage",
     "AirKoreaRateLimitError",
     "AirKoreaRequestError",
+    "AirKoreaSchemaDriftError",
+    "AirKoreaSchemaDriftWarning",
     "AirKoreaServerError",
     "AirKoreaModel",
     "AirQualityGrade",

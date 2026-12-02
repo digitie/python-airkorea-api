@@ -16,6 +16,15 @@ from airkorea._convert import (
 )
 from airkorea._http import AsyncSessionLike, HttpClient
 from airkorea._ratelimit import AsyncTokenBucket
+from airkorea._schema import (
+    ENDPOINT_SCHEMAS,
+    REGION_KEYS,
+    EndpointSchema,
+    SchemaDriftMode,
+    check_schema_drift,
+    measurement_schema,
+    validate_schema_drift_mode,
+)
 from airkorea.codes import (
     DataTerm,
     InformCode,
@@ -99,25 +108,6 @@ SUPPORTED_ENDPOINTS = {
     "atmstMsrstnInfoEngNm": ("getList",),
 }
 
-_REGION_KEYS = (
-    "seoul",
-    "busan",
-    "daegu",
-    "incheon",
-    "gwangju",
-    "daejeon",
-    "ulsan",
-    "gyeonggi",
-    "gangwon",
-    "chungbuk",
-    "chungnam",
-    "jeonbuk",
-    "jeonnam",
-    "gyeongbuk",
-    "gyeongnam",
-    "jeju",
-    "sejong",
-)
 
 
 
@@ -146,6 +136,7 @@ class AirKoreaClient:
         background_base_url: str = DEFAULT_BACKGROUND_BASE_URL,
         english_measurement_base_url: str = DEFAULT_ENGLISH_MEASUREMENT_BASE_URL,
         english_station_base_url: str = DEFAULT_ENGLISH_STATION_BASE_URL,
+        schema_drift: SchemaDriftMode = "raise",
     ) -> None:
         resolved_service_key = _resolve_service_key(service_key)
         self._http = HttpClient(
@@ -168,6 +159,7 @@ class AirKoreaClient:
         self.background_base_url = background_base_url
         self.english_measurement_base_url = english_measurement_base_url
         self.english_station_base_url = english_station_base_url
+        self.schema_drift: SchemaDriftMode = validate_schema_drift_mode(schema_drift)
         self.closed = False
 
     async def __aenter__(self) -> AirKoreaClient:
@@ -217,7 +209,14 @@ class AirKoreaClient:
                 "ver": ver,
             },
         )
-        return [parse_measurement(row, station_name=resolved_station_name) for row in _items(body)]
+        return [
+            parse_measurement(row, station_name=resolved_station_name)
+            for row in self._rows(
+                body,
+                "getMsrstnAcctoRltmMesureDnsty",
+                measurement_schema("getMsrstnAcctoRltmMesureDnsty", ver),
+            )
+        ]
 
     async def latest_station_measurement(
         self,
@@ -255,7 +254,9 @@ class AirKoreaClient:
                 "ver": ver,
             },
         )
-        return [parse_measurement(row) for row in _items(body)]
+        endpoint = "getCtprvnRltmMesureDnsty"
+        rows = self._rows(body, endpoint, measurement_schema(endpoint, ver))
+        return [parse_measurement(row) for row in rows]
 
     async def unhealthy_stations(
         self,
@@ -272,7 +273,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [parse_measurement(row) for row in _items(body)]
+        rows = self._rows(body, "getUnityAirEnvrnIdexSnstiveAboveMsrstnList")
+        return [parse_measurement(row) for row in rows]
 
     async def forecast_notices(
         self,
@@ -293,7 +295,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_forecast_notice(row) for row in _items(body)]
+        rows = self._rows(body, "getMinuDustFrcstDspth")
+        return [_forecast_notice(row) for row in rows]
 
     async def weekly_forecasts(
         self,
@@ -312,7 +315,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_weekly_forecast(row) for row in _items(body)]
+        rows = self._rows(body, "getMinuDustWeekFrcstDspth")
+        return [_weekly_forecast(row) for row in rows]
 
     async def stations(
         self,
@@ -333,7 +337,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_station_metadata(row) for row in _items(body)]
+        rows = self._rows(body, "getMsrstnList")
+        return [_station_metadata(row) for row in rows]
 
     async def nearby_stations(
         self,
@@ -364,7 +369,8 @@ class AirKoreaClient:
                 "ver": ver,
             },
         )
-        return [_nearby_station(row) for row in _items(body)]
+        rows = self._rows(body, "getNearbyMsrstnList")
+        return [_nearby_station(row) for row in rows]
 
     async def tm_coordinates(
         self,
@@ -383,7 +389,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_tm_coordinate(row) for row in _items(body)]
+        rows = self._rows(body, "getTMStdrCrdnt")
+        return [_tm_coordinate(row) for row in rows]
 
     async def measurement_near(
         self,
@@ -432,7 +439,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_air_quality_stat(row) for row in _items(body)]
+        rows = self._rows(body, "getCtprvnMesureLIst")
+        return [_air_quality_stat(row) for row in rows]
 
     async def city_average_stats(
         self,
@@ -457,7 +465,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_air_quality_stat(row) for row in _items(body)]
+        rows = self._rows(body, "getCtprvnMesureSidoLIst")
+        return [_air_quality_stat(row) for row in rows]
 
     async def station_daily_stats(
         self,
@@ -480,7 +489,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_air_quality_stat(row) for row in _items(body)]
+        rows = self._rows(body, "getMsrstnAcctoRDyrg")
+        return [_air_quality_stat(row) for row in rows]
 
     async def station_monthly_stats(
         self,
@@ -503,7 +513,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_air_quality_stat(row) for row in _items(body)]
+        rows = self._rows(body, "getMsrstnAcctoRMmrg")
+        return [_air_quality_stat(row) for row in rows]
 
     async def ozone_advisories(
         self,
@@ -522,7 +533,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_advisory_occurrence(row, kind="ozone") for row in _items(body)]
+        rows = self._rows(body, "getOzAdvsryOccrrncInfo")
+        return [_advisory_occurrence(row, kind="ozone") for row in rows]
 
     async def yellow_dust_advisories(
         self,
@@ -541,7 +553,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_advisory_occurrence(row, kind="yellow_dust") for row in _items(body)]
+        rows = self._rows(body, "getYlwsndAdvsryOccrrncInfo")
+        return [_advisory_occurrence(row, kind="yellow_dust") for row in rows]
 
     async def dust_alarms(
         self,
@@ -565,7 +578,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_dust_alarm(row) for row in _items(body)]
+        rows = self._rows(body, "getUlfptcaAlarmInfo")
+        return [_dust_alarm(row) for row in rows]
 
     async def traffic_stats(
         self,
@@ -584,7 +598,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_traffic_stat(row) for row in _items(body)]
+        rows = self._rows(body, "getSvckeyDalyStats")
+        return [_traffic_stat(row) for row in rows]
 
     async def high_pm25_forecasts(
         self,
@@ -603,7 +618,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_high_pm25_forecast(row) for row in _items(body)]
+        rows = self._rows(body, "getMinuDustFrcstDspth50Over")
+        return [_high_pm25_forecast(row) for row in rows]
 
     async def cai_measurements(
         self,
@@ -622,7 +638,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_cai_measurement(row) for row in _items(body)]
+        rows = self._rows(body, "getMsrstnKhaiRltmDnsty")
+        return [_cai_measurement(row) for row in rows]
 
     async def background_concentrations(
         self,
@@ -643,7 +660,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_background_concentration(row) for row in _items(body)]
+        rows = self._rows(body, "arpltsNtnBkgrDnstSyrdt/getList")
+        return [_background_concentration(row) for row in rows]
 
     async def english_measurements(
         self,
@@ -662,7 +680,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_english_measurement(row) for row in _items(body)]
+        rows = self._rows(body, "atmstMsrstnRltmInfo/getList")
+        return [_english_measurement(row) for row in rows]
 
     async def english_stations(
         self,
@@ -683,7 +702,8 @@ class AirKoreaClient:
                 "numOfRows": num_of_rows,
             },
         )
-        return [_english_station(row) for row in _items(body)]
+        rows = self._rows(body, "atmstMsrstnInfoEngNm/getList")
+        return [_english_station(row) for row in rows]
 
     async def call(
         self,
@@ -800,6 +820,19 @@ class AirKoreaClient:
     async def _english_station(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
         return await self._http.get_body(self.english_station_base_url, endpoint, params)
 
+    def _rows(
+        self,
+        body: Mapping[str, Any],
+        endpoint: str,
+        schema: EndpointSchema | None = None,
+    ) -> list[Mapping[str, Any]]:
+        """``body``의 행을 꺼내고 endpoint 표로 형식 변경을 검사한다."""
+
+        rows = _items(body)
+        resolved = schema if schema is not None else ENDPOINT_SCHEMAS[endpoint]
+        check_schema_drift(rows, resolved, endpoint=endpoint, mode=self.schema_drift)
+        return rows
+
     def _base_url_for_service(self, service_name: str) -> str:
         return {
             "ArpltnInforInqireSvc": self.pollution_base_url,
@@ -824,7 +857,12 @@ def _resolve_service_key(service_key: str | None) -> str:
 
 
 def _items(body: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    raw_items = body.get("items")
+    if "items" not in body:
+        # 키가 아예 없으면서 totalCount가 양수면 결과를 빈 목록으로 삼키지 않는다.
+        if _int_from_mapping(body, "totalCount", default=0) > 0:
+            raise AirKoreaParseError("response.body.items is missing but totalCount > 0")
+        return []
+    raw_items = body["items"]
     if raw_items is None or raw_items == "":
         return []
     if isinstance(raw_items, Mapping) and "item" in raw_items:
@@ -1075,7 +1113,7 @@ def _air_quality_stat(row: Mapping[str, Any]) -> AirQualityStat:
             pm25_value=_float(row, "pm25Value"),
             region_values={
                 key: _float(row, key)
-                for key in _REGION_KEYS
+                for key in REGION_KEYS
                 if key in row
             },
             raw=row,

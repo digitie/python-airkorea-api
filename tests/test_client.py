@@ -260,6 +260,10 @@ async def test_forecast_notices_and_weekly_forecasts() -> None:
                         "frcstOneCn": "전국: 보통",
                         "frcstTwoDt": "2026-05-02",
                         "frcstTwoCn": "전국: 좋음",
+                        "frcstThreeDt": "2026-05-03",
+                        "frcstThreeCn": "",
+                        "frcstFourDt": "2026-05-04",
+                        "frcstFourCn": "",
                     }
                 )
             ),
@@ -477,6 +481,8 @@ def test_async_iter_pages_follows_total_count_metadata() -> None:
     asyncio.run(run())
 
 
+# 메서드별 파라미터 대응만 보는 부분 행이다. 형식 변경 검사는 test_schema_drift.py가 본다.
+@pytest.mark.filterwarnings("ignore::airkorea.AirKoreaSchemaDriftWarning")
 def test_async_client_covers_all_typed_methods() -> None:
     async def run() -> None:
         session = AsyncFakeSession(
@@ -599,7 +605,9 @@ def test_async_client_covers_all_typed_methods() -> None:
                 FakeResponse(json_data=payload({"stationName": "raw"})),
             ]
         )
-        air = AirKoreaClient(service_key="KEY", session=session, retries=0)
+        air = AirKoreaClient(
+            service_key="KEY", session=session, retries=0, schema_drift="warn"
+        )
 
         assert await air.latest_station_measurement("종로구") is not None
         assert (await air.sido_measurements(SidoName.SEOUL))[0].station_name == "종로구"

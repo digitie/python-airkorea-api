@@ -248,6 +248,18 @@ fixture 저장 전 인증키성 값은 제거되거나 `<REDACTED>`로 치환됩
 
 전체 endpoint 목록과 정확한 철자는 [airkorea-api.md](airkorea-api.md)를 확인하세요.
 
+## 형식 변경 감지(schema drift)
+
+원천이 필드 이름을 바꾸면 파서는 오류 없이 모든 행을 `None`으로 채우게 된다(2026-12 data.go.kr
+휴게소 표준데이터 사고). 그래서 타입 메서드는 응답(페이지)마다 `src/airkorea/_schema.py`의
+"모델 필드 → 원천 alias" 표로 검사한다. 행이 1개 이상인데 원천이 늘 보내던 필드의 alias가 **모든
+행에서 키째로** 없으면 `AirKoreaSchemaDriftError`(`AirKoreaParseError` 하위)를 낸다. 값이 빈 것
+(`""`, null)과 일부 행에만 없는 희소 필드는 정상이고, 처음 보는 새 키만으로는 실패하지 않는다(예외
+메시지에만 키 이름을 싣고 값은 싣지 않는다). 기본은 실패이며, 꼭 필요하면
+`AirKoreaClient(schema_drift="warn")`으로 `AirKoreaSchemaDriftWarning` 경고만 받을 수 있다.
+`resultCode=00`인데 `body`가 없거나, `items` 키 없이 `totalCount>0`이면 빈 결과가 아니라
+`AirKoreaParseError`다. raw `call()`/`iter_pages()`와 `parse_measurement()`는 검사하지 않는다.
+
 ## CLI
 
 CLI는 자주 쓰는 조회를 중심으로 제공합니다. 전체 API는 Python 클라이언트에서 사용할 수 있습니다.
