@@ -10,6 +10,25 @@
 - 알려진 alias 밖의 새 키는 실패 사유가 아니다. 실패할 때 메시지에만 싣는다.
 
 표의 키는 모델 필드 이름이고, alias 순서는 파서가 읽는 순서와 같다.
+
+## 검증된 필드와 미검증 필드
+
+- 검증(``verified=True``, 기본): 실제 응답 표본으로 키가 온다는 것을 확인한 필드.
+  사라지면 클라이언트 모드(기본 ``schema_drift="raise"``)를 따른다.
+- 미검증(``verified=False`` 또는 ``unverified``에 든 필드): 이 저장소의 키로 호출하지
+  못해(403) 파서 alias·원천 문서로만 아는 필드. 추측이 틀렸을 수 있으므로 사라져도
+  모드와 무관하게 ``AirKoreaSchemaDriftWarning`` 경고만 낸다. 검증된 필드가 함께
+  사라지면 예외 메시지에 ``[미검증]`` 표시와 같이 실린다.
+
+미검증 필드를 검증으로 올리는 법:
+
+1. 그 서비스가 승인된 키로 읽기 전용 GET을 한두 번 해 실제 응답을 뜬다(키는 출력하지 않는다).
+2. endpoint의 키 집합과 첫 행을 ``tests/data/live_samples_<YYYY-MM-DD>.json``의
+   ``endpoints.<endpoint>``에 남긴다(``key_counts``·``sample_row``).
+3. 이 표에서 그 endpoint의 ``verified=False``(또는 ``unverified``의 필드)를 지우고, 실측과
+   다른 alias는 실측에 맞춘다. 원천이 통째로 안 보내는 필드는 ``optional``로 옮긴다.
+4. ``tests/test_schema_drift.py``의 ``test_live_samples_match_current_schema``가 새 표본을
+   읽는지, ``UNVERIFIED_ENDPOINTS``에서 그 endpoint를 뺐는지 확인한다.
 """
 
 from __future__ import annotations
@@ -39,6 +58,13 @@ class EndpointSchema:
 
     expected: FieldAliases
     optional: FieldAliases = field(default_factory=dict)
+    #: False면 ``expected`` 전부가 미검증이다(live 표본 없음).
+    verified: bool = True
+    #: ``verified=True``인 표에서 개별로 미검증인 필드 이름.
+    unverified: frozenset[str] = frozenset()
+
+    def is_verified(self, name: str) -> bool:
+        return self.verified and name not in self.unverified
 
     def known_keys(self) -> frozenset[str]:
         keys: set[str] = set()
@@ -89,12 +115,15 @@ def check_schema_drift(
         return
     known = schema.known_keys()
     unexpected = sorted({str(key) for row in rows for key in row} - known)
+    unverified = tuple(name for name, _ in missing if not schema.is_verified(name))
     error = AirKoreaSchemaDriftError(
         endpoint,
         missing,
         tuple(unexpected[:_MAX_UNEXPECTED_KEYS]),
+        unverified_fields=unverified,
     )
-    if mode == "warn":
+    # 미검증 필드만 사라졌으면 표가 틀렸을 수 있으므로 모드와 무관하게 경고만 낸다.
+    if mode == "warn" or len(unverified) == len(missing):
         warnings.warn(str(error), AirKoreaSchemaDriftWarning, stacklevel=3)
         return
     raise error
@@ -102,9 +131,8 @@ def check_schema_drift(
 
 # --- endpoint 표 --------------------------------------------------------------
 # 근거: 2026-12-02 live 응답 표본(tests/data/live_samples_2026-12-02.json)으로 확인한
-# endpoint는 "검증", 이 저장소의 키로 403이라 표본이 없는 endpoint는 "미검증"으로
-# 적는다. 미검증 endpoint는 파서 alias를 그대로 기대값으로 둔다 — 파서가 한 번도
-# 원천 키와 맞은 적이 없다면 첫 호출에서 drift 예외로 드러나는 것이 맞다.
+# endpoint는 "검증", 이 저장소의 키로 403이라 표본이 없는 endpoint는 ``verified=False``
+# (미검증)다. 미검증 endpoint는 파서 alias를 기대값으로 두되 사라져도 경고만 낸다.
 
 _MEASUREMENT_BASE: FieldAliases = {
     "data_time": ("dataTime",),
@@ -155,15 +183,9 @@ def measurement_schema(endpoint: str, ver: str | None) -> EndpointSchema:
 
 
 ENDPOINT_SCHEMAS: dict[str, EndpointSchema] = {
-    # 검증: 통합대기환경지수 나쁨 이상 측정소는 stationName·addr만 보낸다. 측정값
-    # 필드는 이 endpoint에 원래 없으므로 검사하지 않는다(모델 재사용의 한계).
+    # 검증: 통합대기환경지수 나쁨 이상 측정소는 stationName·addr만 보낸다(UnhealthyStation).
     "getUnityAirEnvrnIdexSnstiveAboveMsrstnList": EndpointSchema(
-        expected={"station_name": ("stationName",)},
-        optional={
-            **_MEASUREMENT_BASE,
-            **_MEASUREMENT_V13,
-            "sido_name": ("sidoName",),
-        },
+        expected={"station_name": ("stationName",), "addr": ("addr",)},
     ),
     # 검증.
     "getMinuDustFrcstDspth": EndpointSchema(
@@ -271,6 +293,8 @@ def _stat_schema(*expected_fields: str, values: bool = True) -> EndpointSchema:
     return EndpointSchema(
         expected={name: aliases for name, aliases in _STAT_ALL.items() if name in names},
         optional={name: aliases for name, aliases in _STAT_ALL.items() if name not in names},
+        # 통계 4개 endpoint는 모두 미검증(403)이다.
+        verified=False,
     )
 
 
@@ -303,6 +327,7 @@ ENDPOINT_SCHEMAS.update(
                 "max_value": ("maxVal",),
                 "issue_level": ("issueLvl",),
             },
+            verified=False,
         ),
         # 미검증: 미세먼지 경보 발령 현황.
         "getUlfptcaAlarmInfo": EndpointSchema(
@@ -320,6 +345,7 @@ ENDPOINT_SCHEMAS.update(
                 "clear_value": ("clearVal",),
             },
             optional={"serial_number": ("sn",)},
+            verified=False,
         ),
         # 미검증: 서비스키 일별 트래픽 통계.
         "getSvckeyDalyStats": EndpointSchema(
@@ -328,6 +354,7 @@ ENDPOINT_SCHEMAS.update(
                 "service_name": ("conectOprtinNm", "connectOprtinNm"),
                 "count": ("conectCo", "connectCo"),
             },
+            verified=False,
         ),
         # 미검증: 고농도 PM2.5 예보.
         "getMinuDustFrcstDspth50Over": EndpointSchema(
@@ -340,6 +367,7 @@ ENDPOINT_SCHEMAS.update(
                 "cause": ("informCause",),
                 "grade": ("informGrade",),
             },
+            verified=False,
         ),
         # 미검증: 실시간 통합대기환경지수(CAI).
         "getMsrstnKhaiRltmDnsty": EndpointSchema(
@@ -354,6 +382,7 @@ ENDPOINT_SCHEMAS.update(
                 "mang_name": ("mangName",),
                 "main_pollutant": ("mainPollutant", "mainPollutantName"),
             },
+            verified=False,
         ),
     }
 )
@@ -376,6 +405,7 @@ ENDPOINT_SCHEMAS.update(
                 "pm25_value": ("pm25Value", "pm25Vl"),
             },
             optional={"measurement_time": ("msrmtTm", "msrmtHr", "dataTime")},
+            verified=False,
         ),
         # 미검증: 영문 실시간 측정정보.
         "atmstMsrstnRltmInfo/getList": EndpointSchema(
@@ -391,6 +421,7 @@ ENDPOINT_SCHEMAS.update(
                 "khai_value": ("khaiValue",),
                 "khai_grade": ("khaiGrade",),
             },
+            verified=False,
         ),
         # 미검증: 영문 측정소 정보.
         "atmstMsrstnInfoEngNm/getList": EndpointSchema(
@@ -402,6 +433,7 @@ ENDPOINT_SCHEMAS.update(
                 "lon": ("dmY", "lon"),
             },
             optional={"road_address_english": ("roadNmAddrEng", "addrEng")},
+            verified=False,
         ),
     }
 )

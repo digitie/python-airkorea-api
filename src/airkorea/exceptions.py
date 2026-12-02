@@ -53,11 +53,18 @@ class AirKoreaSchemaDriftError(AirKoreaParseError):
         endpoint: str,
         missing_fields: tuple[tuple[str, tuple[str, ...]], ...],
         unexpected_keys: tuple[str, ...] = (),
+        *,
+        unverified_fields: tuple[str, ...] = (),
     ) -> None:
         self.endpoint = endpoint
         self.missing_fields = missing_fields
         self.unexpected_keys = unexpected_keys
-        missing = ", ".join(f"{field}({'|'.join(aliases)})" for field, aliases in missing_fields)
+        #: live 표본으로 확인하지 못한 필드(표가 틀렸을 수 있음). 이것만 사라지면 경고다.
+        self.unverified_fields = unverified_fields
+        missing = ", ".join(
+            f"{field}({'|'.join(aliases)})" + ("[미검증]" if field in unverified_fields else "")
+            for field, aliases in missing_fields
+        )
         message = f"AirKorea {endpoint} 응답 형식 변경 의심: 모든 행에 키 없음 — {missing}"
         if unexpected_keys:
             message += f"; 처음 보는 키: {', '.join(unexpected_keys)}"

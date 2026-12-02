@@ -84,6 +84,7 @@ from airkorea.models import (
     Station,
     TmCoordinate,
     TrafficStat,
+    UnhealthyStation,
     WeeklyForecastNotice,
 )
 from airkorea.pagination import (
@@ -145,6 +146,7 @@ __all__ = [
     "TmPoint",
     "TmPointLike",
     "TrafficStat",
+    "UnhealthyStation",
     "WeeklyForecastNotice",
     "__version__",
     "api_catalog",

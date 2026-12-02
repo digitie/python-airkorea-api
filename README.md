@@ -260,6 +260,11 @@ fixture 저장 전 인증키성 값은 제거되거나 `<REDACTED>`로 치환됩
 `resultCode=00`인데 `body`가 없거나, `items` 키 없이 `totalCount>0`이면 빈 결과가 아니라
 `AirKoreaParseError`다. raw `call()`/`iter_pages()`와 `parse_measurement()`는 검사하지 않는다.
 
+표의 필드는 **검증**(2026-12-02 실제 응답 표본으로 확인, 8개 endpoint)과 **미검증**(`verified=False`, 이
+저장소의 키로 403이라 파서 alias로만 아는 13개 endpoint)으로 나뉜다. 미검증 필드만 사라지면 모드와
+무관하게 경고만 내고, 검증된 필드가 사라지면 기본 설정에서 실패한다. 미검증을 검증으로 올리는 절차는
+`src/airkorea/_schema.py` 머리말에 있다(실측 표본을 `tests/data/`에 남기고 표의 `verified=False`를 지운다).
+
 ## CLI
 
 CLI는 자주 쓰는 조회를 중심으로 제공합니다. 전체 API는 Python 클라이언트에서 사용할 수 있습니다.

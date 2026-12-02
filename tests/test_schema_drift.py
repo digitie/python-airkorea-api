@@ -15,6 +15,7 @@ from airkorea import AirKoreaSchemaDriftError, AirKoreaSchemaDriftWarning
 from airkorea._schema import (
     ENDPOINT_SCHEMAS,
     MEASUREMENT_DEFAULT_VER,
+    EndpointSchema,
     check_schema_drift,
     find_missing_fields,
     measurement_schema,
@@ -82,6 +83,58 @@ def _sample_value(model: Any, field: str) -> str:
     if int in types:
         return "2"
     return "x"
+
+
+#: live 표본이 없어(이 키로 403) ``verified=False``인 endpoint. 표본을 남기고 검증으로
+#: 올리면 여기서도 뺀다(_schema.py 머리말의 승격 절차).
+UNVERIFIED_ENDPOINTS = frozenset(
+    {
+        "getCtprvnMesureLIst",
+        "getCtprvnMesureSidoLIst",
+        "getMsrstnAcctoRDyrg",
+        "getMsrstnAcctoRMmrg",
+        "getOzAdvsryOccrrncInfo",
+        "getYlwsndAdvsryOccrrncInfo",
+        "getUlfptcaAlarmInfo",
+        "getSvckeyDalyStats",
+        "getMinuDustFrcstDspth50Over",
+        "getMsrstnKhaiRltmDnsty",
+        "arpltsNtnBkgrDnstSyrdt/getList",
+        "atmstMsrstnRltmInfo/getList",
+        "atmstMsrstnInfoEngNm/getList",
+    }
+)
+
+
+def test_verified_flag_matches_live_samples() -> None:
+    """live 표본이 있는 endpoint만 검증이고, 나머지 13개는 미검증이다."""
+
+    live = set(json.loads(LIVE_SAMPLES.read_text("utf-8"))["endpoints"])
+    for endpoint in CALLS:
+        schema = _schema(endpoint)
+        verified = all(schema.is_verified(name) for name in schema.expected)
+        assert verified == (endpoint not in UNVERIFIED_ENDPOINTS), endpoint
+        assert verified == (endpoint in live), endpoint
+
+
+async def test_unverified_field_missing_only_warns_even_in_raise_mode() -> None:
+    row = {"msrstnNm": "백령도", "msrmtYmd": "20260401", "so2Value": "0.001", "coValue": "0.2",
+           "o3Value": "0.03", "no2Value": "0.004", "pm10Value": "20"}
+    row["pm25Renamed"] = "9"
+    expected = r"pm25_value\(pm25Value\|pm25Vl\)\[미검증\]"
+    with pytest.warns(AirKoreaSchemaDriftWarning, match=expected):
+        rows = await CALLS["arpltsNtnBkgrDnstSyrdt/getList"](_client([row]))
+    assert rows[0].pm25_value is None
+
+
+def test_verified_and_unverified_missing_together_raises() -> None:
+    schema = EndpointSchema(
+        expected={"a": ("a",), "b": ("b",)}, unverified=frozenset({"b"})
+    )
+    with pytest.raises(AirKoreaSchemaDriftError) as caught:
+        check_schema_drift([{"c": 1}], schema, endpoint="e")
+    assert caught.value.unverified_fields == ("b",)
+    assert "b(b)[미검증]" in str(caught.value)
 
 
 def test_every_typed_endpoint_has_a_schema() -> None:

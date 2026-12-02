@@ -60,6 +60,7 @@ from airkorea.models import (
     Station,
     TmCoordinate,
     TrafficStat,
+    UnhealthyStation,
     WeeklyForecastNotice,
 )
 from airkorea.pagination import iter_paginated_pages
@@ -263,8 +264,11 @@ class AirKoreaClient:
         *,
         page_no: int = 1,
         num_of_rows: int = 100,
-    ) -> list[AirQualityMeasurement]:
-        """통합대기환경지수 등급이 나쁨 이상인 측정소를 조회합니다."""
+    ) -> list[UnhealthyStation]:
+        """통합대기환경지수 등급이 나쁨 이상인 측정소(이름·주소)를 조회합니다.
+
+        원천은 측정값을 보내지 않는다. 값은 ``station_measurements()``로 조회한다.
+        """
 
         body = await self._pollution(
             "getUnityAirEnvrnIdexSnstiveAboveMsrstnList",
@@ -274,7 +278,7 @@ class AirKoreaClient:
             },
         )
         rows = self._rows(body, "getUnityAirEnvrnIdexSnstiveAboveMsrstnList")
-        return [parse_measurement(row) for row in rows]
+        return [_unhealthy_station(row) for row in rows]
 
     async def forecast_notices(
         self,
@@ -1030,6 +1034,17 @@ def _station_metadata(row: Mapping[str, Any]) -> Station:
         )
     except (TypeError, ValueError) as exc:
         raise AirKoreaParseError(f"malformed station item: {row!r}") from exc
+
+
+def _unhealthy_station(row: Mapping[str, Any]) -> UnhealthyStation:
+    try:
+        return UnhealthyStation(
+            station_name=_required_text(row.get("stationName"), "stationName"),
+            addr=strip_or_none(row.get("addr")),
+            raw=row,
+        )
+    except (TypeError, ValueError) as exc:
+        raise AirKoreaParseError(f"malformed unhealthy station item: {row!r}") from exc
 
 
 def _nearby_station(row: Mapping[str, Any]) -> NearbyStation:

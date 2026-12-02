@@ -254,6 +254,8 @@ async def test_remaining_airkorea_services_map_params_and_models() -> None:
     assert session.calls[8].url.endswith("/atmstMsrstnInfoEngNm/getList")
 
 
+# 미검증 endpoint의 drift 경고는 이 시험의 관심사가 아니다.
+@pytest.mark.filterwarnings("ignore::airkorea.AirKoreaSchemaDriftWarning")
 async def test_malformed_new_api_item_raises_parse_error() -> None:
     session = FakeSession([FakeResponse(json_data=payload({"dataTime": "not-a-date"}))])
     client = AirKoreaClient(service_key="KEY", session=session, retries=0)

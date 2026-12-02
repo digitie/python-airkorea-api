@@ -8,6 +8,7 @@ import pytest
 from airkorea import DataTerm, InformCode, LatLon, Pollutant, SidoName, TmPoint
 from airkorea.client import AirKoreaClient
 from airkorea.exceptions import AirKoreaParseError
+from airkorea.models import UnhealthyStation
 from tests.conftest import AsyncFakeSession, FakeResponse, FakeSession, payload
 
 
@@ -109,15 +110,18 @@ async def test_sido_measurements_validates_sido_and_handles_missing_values() -> 
         (await client.sido_measurements("서울특별시"))
 
 
-async def test_unhealthy_stations_uses_measurement_model() -> None:
-    row = measurement_row()
-    row["khaiGrade"] = "3"
-    session = FakeSession([FakeResponse(json_data=payload(row))])
+async def test_unhealthy_stations_returns_name_and_address_only() -> None:
+    session = FakeSession(
+        [FakeResponse(json_data=payload({"stationName": "종로구", "addr": "서울 종로구"}))]
+    )
     client = AirKoreaClient(service_key="KEY", session=session, retries=0)
 
     rows = await client.unhealthy_stations()
 
-    assert rows[0].khai_grade_label == "나쁨"
+    assert isinstance(rows[0], UnhealthyStation)
+    assert rows[0].station_name == "종로구"
+    assert rows[0].addr == "서울 종로구"
+    assert not hasattr(rows[0], "khai_grade")
     assert session.last_call.url.endswith("/getUnityAirEnvrnIdexSnstiveAboveMsrstnList")
 
 

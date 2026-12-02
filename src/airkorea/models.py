@@ -135,6 +135,18 @@ class NearbyStation(AirKoreaModel):
     raw: RawRecord = Field(repr=False)
 
 
+class UnhealthyStation(AirKoreaModel):
+    """통합대기환경지수 나쁨 이상 측정소 목록 행.
+
+    원천(getUnityAirEnvrnIdexSnstiveAboveMsrstnList)은 측정소 이름과 주소만 보낸다.
+    측정값이 필요하면 ``station_measurements(station_name)``으로 따로 조회한다.
+    """
+
+    station_name: str
+    addr: str | None
+    raw: RawRecord = Field(repr=False)
+
+
 class TmCoordinate(AirKoreaModel):
     """읍/면/동 이름에 대한 AirKorea TM 기준 좌표."""
 

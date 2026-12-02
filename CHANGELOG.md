@@ -7,7 +7,14 @@
 (`AirKoreaParseError` 하위)를 낸다. 값이 빈 것·희소 필드·새 키 추가는 실패가 아니다.
 `AirKoreaClient(schema_drift="warn")`으로 경고(`AirKoreaSchemaDriftWarning`)만 받을 수 있다(기본 raise).
 정상 resultCode인데 `body`가 없거나 `items` 없이 `totalCount>0`이면 빈 목록 대신 `AirKoreaParseError`.
-2026-12-02 실제 응답 표본(8개 endpoint)을 `tests/data/`에 남겼다.
+2026-12-02 실제 응답 표본(8개 endpoint)을 `tests/data/`에 남겼다. 표본이 없는 13개 endpoint는
+`verified=False`(미검증)로 표시해 필드가 사라져도 경고만 낸다. 표본을 얻으면 검증으로 올린다
+(`src/airkorea/_schema.py` 머리말).
+
+**호환성 깨짐:** `unhealthy_stations()`가 `list[AirQualityMeasurement]` 대신 새 모델
+`list[UnhealthyStation]`(`station_name`, `addr`, `raw`)을 반환한다. 이 endpoint는 원천이 측정소 이름과
+주소만 보내므로 이전 반환값의 측정값·등급 필드는 늘 `None`이었다. 측정값이 필요하면
+`station_measurements(station_name)`으로 따로 조회한다.
 
 ## 2026-10-23 — 원문 재해석 API 공개
 
