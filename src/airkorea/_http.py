@@ -369,7 +369,10 @@ def _extract_body(payload: Mapping[str, Any], service_key: str) -> Mapping[str, 
     if code != "00":
         _raise_for_result_code(code, message, service_key)
 
-    body = response.get("body", {})
+    # 정상 resultCode인데 body가 통째로 없으면 빈 결과가 아니라 구조 변경이다.
+    if "body" not in response:
+        raise AirKoreaParseError("response.body object is missing")
+    body = response["body"]
     if not isinstance(body, Mapping):
         raise AirKoreaParseError("response.body is not an object")
     return body

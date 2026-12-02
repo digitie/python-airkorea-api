@@ -52,6 +52,8 @@ from airkorea.exceptions import (
     AirKoreaParseError,
     AirKoreaRateLimitError,
     AirKoreaRequestError,
+    AirKoreaSchemaDriftError,
+    AirKoreaSchemaDriftWarning,
     AirKoreaServerError,
 )
 from airkorea.metadata import (
@@ -82,6 +84,7 @@ from airkorea.models import (
     Station,
     TmCoordinate,
     TrafficStat,
+    UnhealthyStation,
     WeeklyForecastNotice,
 )
 from airkorea.pagination import (
@@ -105,6 +108,8 @@ __all__ = [
     "AirKoreaPage",
     "AirKoreaRateLimitError",
     "AirKoreaRequestError",
+    "AirKoreaSchemaDriftError",
+    "AirKoreaSchemaDriftWarning",
     "AirKoreaServerError",
     "AirKoreaModel",
     "AirQualityGrade",
@@ -141,6 +146,7 @@ __all__ = [
     "TmPoint",
     "TmPointLike",
     "TrafficStat",
+    "UnhealthyStation",
     "WeeklyForecastNotice",
     "__version__",
     "api_catalog",
