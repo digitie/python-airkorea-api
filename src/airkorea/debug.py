@@ -274,7 +274,7 @@ def build_error(exc: Exception) -> dict[str, Any]:
         "traceback": "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
     }
     if isinstance(exc, AirKoreaError):
-        failure_kind = _FAILURE_KIND_BY_EXCEPTION.get(type(exc).__name__)
+        failure_kind = _failure_kind(exc)
         payload["failure_kind"] = failure_kind
         payload["retryable"] = failure_kind in _RETRYABLE_FAILURE_KINDS
         status_match = _STATUS_CODE_PATTERN.search(message)
@@ -284,6 +284,19 @@ def build_error(exc: Exception) -> dict[str, Any]:
         if result_match:
             payload["result_code"] = result_match.group(1)
     return cast(dict[str, Any], redact_sensitive(payload))
+
+
+def _failure_kind(exc: AirKoreaError) -> str | None:
+    """클래스 계층을 따라 가장 가까운 상위 예외의 failure_kind를 고른다.
+
+    정확한 이름만 보면 ``AirKoreaSchemaDriftError``처럼 새 하위 예외가 ``None``이 된다.
+    """
+
+    for cls in type(exc).__mro__:
+        kind = _FAILURE_KIND_BY_EXCEPTION.get(cls.__name__)
+        if kind is not None:
+            return kind
+    return None
 
 
 def slugify(value: str) -> str:

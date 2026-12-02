@@ -33,6 +33,7 @@
 
 from __future__ import annotations
 
+import logging
 import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -46,6 +47,10 @@ SCHEMA_DRIFT_MODES: tuple[SchemaDriftMode, ...] = ("raise", "warn")
 FieldAliases = Mapping[str, tuple[str, ...]]
 
 _MAX_UNEXPECTED_KEYS = 10
+
+#: 형식 변경은 ``warnings``(기본 필터는 같은 위치 경고를 한 번만 보여 준다)와 별도로
+#: 이 logger에 매번 WARNING으로 남긴다(값 없는 같은 메시지). 장기 수집기는 이 logger를 본다.
+logger = logging.getLogger("airkorea")
 
 
 @dataclass(frozen=True)
@@ -123,6 +128,7 @@ def check_schema_drift(
         unverified_fields=unverified,
     )
     # 미검증 필드만 사라졌으면 표가 틀렸을 수 있으므로 모드와 무관하게 경고만 낸다.
+    logger.warning(str(error))
     if mode == "warn" or len(unverified) == len(missing):
         warnings.warn(str(error), AirKoreaSchemaDriftWarning, stacklevel=3)
         return
@@ -187,7 +193,8 @@ ENDPOINT_SCHEMAS: dict[str, EndpointSchema] = {
     "getUnityAirEnvrnIdexSnstiveAboveMsrstnList": EndpointSchema(
         expected={"station_name": ("stationName",), "addr": ("addr",)},
     ),
-    # 검증.
+    # 검증(겨울 PM10·PM2.5 통보문만). 오존(O3) 통보문은 4~10월에만 나와 표본이 없으므로
+    # 행동요령·원인·등급은 오존철 응답으로 확인하기 전까지 미검증이다.
     "getMinuDustFrcstDspth": EndpointSchema(
         expected={
             "data_time": ("dataTime",),
@@ -200,6 +207,7 @@ ENDPOINT_SCHEMAS: dict[str, EndpointSchema] = {
         },
         # 이미지 개수는 통보문마다 다르다(imageUrl1..9).
         optional={"image_urls": tuple(f"imageUrl{index}" for index in range(1, 10))},
+        unverified=frozenset({"action", "cause", "grade"}),
     ),
     # 검증.
     "getMinuDustWeekFrcstDspth": EndpointSchema(

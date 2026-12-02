@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import warnings
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
@@ -21,6 +22,7 @@ from airkorea._schema import (
     measurement_schema,
 )
 from airkorea.client import AirKoreaClient
+from airkorea.debug import build_error
 from airkorea.exceptions import AirKoreaParseError
 from tests.conftest import FakeResponse, FakeSession, payload
 
@@ -112,7 +114,7 @@ def test_verified_flag_matches_live_samples() -> None:
     live = set(json.loads(LIVE_SAMPLES.read_text("utf-8"))["endpoints"])
     for endpoint in CALLS:
         schema = _schema(endpoint)
-        verified = all(schema.is_verified(name) for name in schema.expected)
+        verified = schema.verified
         assert verified == (endpoint not in UNVERIFIED_ENDPOINTS), endpoint
         assert verified == (endpoint in live), endpoint
 
@@ -281,3 +283,60 @@ async def test_missing_body_with_success_code_is_parse_error() -> None:
     client = AirKoreaClient(service_key="KEY", session=session, retries=0)
     with pytest.raises(AirKoreaParseError, match="body object is missing"):
         await client.stations()
+
+
+async def test_o3_season_forecast_fields_are_unverified_and_only_warn() -> None:
+    """겨울 PM 표본으로만 확인한 통보문에서 오존철 필드가 빠지면 경고만 낸다."""
+
+    sample = json.loads(LIVE_SAMPLES.read_text("utf-8"))["endpoints"]["getMinuDustFrcstDspth"]
+    row = dict(sample["sample_row"])
+    row.pop("actionKnack")
+    with pytest.warns(AirKoreaSchemaDriftWarning, match=r"action\(actionKnack\)\[미검증\]"):
+        notices = await _client([row]).forecast_notices()
+    assert notices[0].action is None
+    row.pop("informOverall")
+    with pytest.raises(AirKoreaSchemaDriftError, match="overall"):
+        await _client([row]).forecast_notices()
+
+
+async def test_every_drift_is_logged_in_both_modes(caplog: pytest.LogCaptureFixture) -> None:
+    row = {"stationName": "중구", "addr": "x"}
+    caplog.set_level(logging.WARNING, logger="airkorea")
+    with pytest.raises(AirKoreaSchemaDriftError):
+        await _client([row]).nearby_stations(tm_x=1.0, tm_y=2.0)
+    for _ in range(2):
+        with pytest.warns(AirKoreaSchemaDriftWarning):
+            await _client([row], mode="warn").nearby_stations(tm_x=1.0, tm_y=2.0)
+    records = [r for r in caplog.records if r.name == "airkorea" and "distance_km" in r.message]
+    assert len(records) == 3
+
+
+def test_debug_error_maps_drift_error_to_parse_by_hierarchy() -> None:
+    error = AirKoreaSchemaDriftError("getMsrstnList", (("lat", ("dmX",)),))
+    assert build_error(error)["failure_kind"] == "parse"
+
+
+async def test_unhealthy_station_blank_name_rows_are_skipped_with_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [
+        {"stationName": "종로구", "addr": "서울 종로구"},
+        {"stationName": "", "addr": "비공개 주소"},
+    ]
+    caplog.set_level(logging.WARNING, logger="airkorea")
+    with pytest.warns(UserWarning, match="1개를 건너뜀"):
+        stations = await _client(rows).unhealthy_stations()
+    assert [station.station_name for station in stations] == ["종로구"]
+    assert all("비공개 주소" not in record.message for record in caplog.records)
+
+
+async def test_raw_call_also_rejects_missing_items_with_positive_total() -> None:
+    """envelope 강화는 raw call()/iter_pages()에도 적용된다(동작 변경)."""
+
+    session = FakeSession(
+        [FakeResponse(json_data={"response": {"header": {"resultCode": "00"},
+                                              "body": {"totalCount": 2}}})]
+    )
+    client = AirKoreaClient(service_key="KEY", session=session, retries=0)
+    with pytest.raises(AirKoreaParseError, match="items is missing"):
+        await client.call("MsrstnInfoInqireSvc", "getMsrstnList")

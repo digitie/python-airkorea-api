@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import warnings
 from collections.abc import AsyncIterator, Mapping
 from datetime import date, datetime
 from typing import Any
@@ -64,6 +66,8 @@ from airkorea.models import (
     WeeklyForecastNotice,
 )
 from airkorea.pagination import iter_paginated_pages
+
+_logger = logging.getLogger("airkorea")
 
 DEFAULT_POLLUTION_BASE_URL = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc"
 DEFAULT_STATION_BASE_URL = "https://apis.data.go.kr/B552584/MsrstnInfoInqireSvc"
@@ -278,7 +282,17 @@ class AirKoreaClient:
             },
         )
         rows = self._rows(body, "getUnityAirEnvrnIdexSnstiveAboveMsrstnList")
-        return [_unhealthy_station(row) for row in rows]
+        stations = [_unhealthy_station(row) for row in rows]
+        kept = [station for station in stations if station is not None]
+        if len(kept) != len(stations):
+            # 이름 없는 행 하나 때문에 목록 전체를 버리지 않는다. 값은 싣지 않는다.
+            message = (
+                "AirKorea getUnityAirEnvrnIdexSnstiveAboveMsrstnList: "
+                f"stationName이 빈 행 {len(stations) - len(kept)}개를 건너뜀"
+            )
+            _logger.warning(message)
+            warnings.warn(message, UserWarning, stacklevel=2)
+        return kept
 
     async def forecast_notices(
         self,
@@ -1036,15 +1050,20 @@ def _station_metadata(row: Mapping[str, Any]) -> Station:
         raise AirKoreaParseError(f"malformed station item: {row!r}") from exc
 
 
-def _unhealthy_station(row: Mapping[str, Any]) -> UnhealthyStation:
+def _unhealthy_station(row: Mapping[str, Any]) -> UnhealthyStation | None:
+    """이름이 빈 행은 ``None``(호출자가 경고와 함께 건너뜀)."""
+
+    station_name = strip_or_none(row.get("stationName"))
+    if station_name is None:
+        return None
     try:
         return UnhealthyStation(
-            station_name=_required_text(row.get("stationName"), "stationName"),
+            station_name=station_name,
             addr=strip_or_none(row.get("addr")),
             raw=row,
         )
     except (TypeError, ValueError) as exc:
-        raise AirKoreaParseError(f"malformed unhealthy station item: {row!r}") from exc
+        raise AirKoreaParseError("malformed unhealthy station item") from exc
 
 
 def _nearby_station(row: Mapping[str, Any]) -> NearbyStation:

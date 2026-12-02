@@ -9,12 +9,18 @@
 정상 resultCode인데 `body`가 없거나 `items` 없이 `totalCount>0`이면 빈 목록 대신 `AirKoreaParseError`.
 2026-12-02 실제 응답 표본(8개 endpoint)을 `tests/data/`에 남겼다. 표본이 없는 13개 endpoint는
 `verified=False`(미검증)로 표시해 필드가 사라져도 경고만 낸다. 표본을 얻으면 검증으로 올린다
-(`src/airkorea/_schema.py` 머리말).
+(`src/airkorea/_schema.py` 머리말). `getMinuDustFrcstDspth`의 오존철 필드(`actionKnack`·`informCause`·
+`informGrade`)도 겨울 표본뿐이라 미검증이다. 형식 변경은 매번 `logging.getLogger("airkorea")` WARNING으로도
+남는다(값 없음).
+
+**동작 변경:** envelope 검사(`body` 없음, `items` 없이 `totalCount>0` → `AirKoreaParseError`)는 raw
+`call()`/`iter_pages()`에도 적용된다. 전에는 빈 페이지를 돌려줬다.
 
 **호환성 깨짐:** `unhealthy_stations()`가 `list[AirQualityMeasurement]` 대신 새 모델
 `list[UnhealthyStation]`(`station_name`, `addr`, `raw`)을 반환한다. 이 endpoint는 원천이 측정소 이름과
 주소만 보내므로 이전 반환값의 측정값·등급 필드는 늘 `None`이었다. 측정값이 필요하면
-`station_measurements(station_name)`으로 따로 조회한다.
+`station_measurements(station_name)`으로 따로 조회한다. `stationName`이 빈 행은 목록 전체를 실패시키지 않고 경고와 함께
+건너뛴다.
 
 ## 2026-10-23 — 원문 재해석 API 공개
 

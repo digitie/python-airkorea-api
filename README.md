@@ -258,11 +258,17 @@ fixture 저장 전 인증키성 값은 제거되거나 `<REDACTED>`로 치환됩
 메시지에만 키 이름을 싣고 값은 싣지 않는다). 기본은 실패이며, 꼭 필요하면
 `AirKoreaClient(schema_drift="warn")`으로 `AirKoreaSchemaDriftWarning` 경고만 받을 수 있다.
 `resultCode=00`인데 `body`가 없거나, `items` 키 없이 `totalCount>0`이면 빈 결과가 아니라
-`AirKoreaParseError`다. raw `call()`/`iter_pages()`와 `parse_measurement()`는 검사하지 않는다.
+`AirKoreaParseError`다. 이 envelope 검사는 타입 메서드뿐 아니라 raw `call()`/`iter_pages()`에도
+적용된다(동작 변경). 필드 표 검사는 raw `call()`/`iter_pages()`와 `parse_measurement()`에는 하지 않는다.
+
+형식 변경은 모드와 무관하게 매번 `logging.getLogger("airkorea")`에 WARNING으로도 남는다(값 없는 같은
+메시지). 파이썬 기본 경고 필터는 같은 위치의 경고를 한 번만 보여 주므로 장기 수집기는 이 logger를 수집해야
+한다. `unhealthy_stations()`는 `stationName`이 빈 행을 목록 전체 실패 대신 건너뛰고 경고·로그를 남긴다.
 
 표의 필드는 **검증**(2026-12-02 실제 응답 표본으로 확인, 8개 endpoint)과 **미검증**(`verified=False`, 이
 저장소의 키로 403이라 파서 alias로만 아는 13개 endpoint)으로 나뉜다. 미검증 필드만 사라지면 모드와
-무관하게 경고만 내고, 검증된 필드가 사라지면 기본 설정에서 실패한다. 미검증을 검증으로 올리는 절차는
+무관하게 경고만 내고, 검증된 필드가 사라지면 기본 설정에서 실패한다. `getMinuDustFrcstDspth`는 겨울 PM 통보문으로만
+확인해 오존철에만 나오는 행동요령·원인·등급(`actionKnack`·`informCause`·`informGrade`)은 미검증이다. 미검증을 검증으로 올리는 절차는
 `src/airkorea/_schema.py` 머리말에 있다(실측 표본을 `tests/data/`에 남기고 표의 `verified=False`를 지운다).
 
 ## CLI
