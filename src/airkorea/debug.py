@@ -6,16 +6,16 @@ import json
 import re
 import time
 import traceback
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, is_dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from airkorea._http import HttpExchange
+from airkorea._convert import KST
+from airkorea._http import HttpExchange, _scrub_service_key
 from airkorea.catalog import api_catalog_for_debug_input
 from airkorea.client import AirKoreaClient
 from airkorea.exceptions import AirKoreaError
@@ -82,6 +82,9 @@ _FAILURE_KIND_BY_EXCEPTION = {
 _RETRYABLE_FAILURE_KINDS = {"network", "server", "rate_limit"}
 _STATUS_CODE_PATTERN = re.compile(r"HTTP (\d{3})")
 _RESULT_CODE_PATTERN = re.compile(r"returned (\w+):")
+_SENSITIVE_QUERY_PATTERN = re.compile(
+    r"(?i)((?:service_?key|api_?key|auth_?key|access_token|refresh_token)=)([^&\s'\"<>]+)"
+)
 
 
 @dataclass(frozen=True)
@@ -116,6 +119,7 @@ async def run_debug_method(
     error: Mapping[str, Any] | None = None
     catalog = _catalog_for_debug_run(function_name, input_data or {})
 
+    secrets = (client._http._service_key,)
     start_time = time.perf_counter()
     with client._http.capture_exchanges() as exchanges:
         try:
@@ -125,7 +129,7 @@ async def run_debug_method(
             # Processed Result 탭이 pandas 표로 보여줄 수 있게 합니다.
             processed = list(parsed.items) if isinstance(parsed, AirKoreaPage) else parsed
         except Exception as exc:
-            error = build_error(exc)
+            error = build_error(exc, secrets=secrets)
     elapsed_ms = (time.perf_counter() - start_time) * 1000
 
     trace: list[str] = [_catalog_trace(item) for item in catalog]
@@ -133,17 +137,18 @@ async def run_debug_method(
     if error is not None:
         trace.append(f"실행 실패: {error['type']}: {error['message']}")
     trace.extend(_exchange_trace(exchange) for exchange in exchanges)
+    safe_trace = tuple(cast(list[str], redact_sensitive(trace, secrets=secrets)))
     last_exchange = exchanges[-1] if exchanges else None
 
     return DebugRun(
         function=function_name,
-        input=safe_input,
+        input=redact_sensitive(safe_input, secrets=secrets),
         request=_request_from_exchange(last_exchange),
         response=_response_from_exchange(last_exchange),
         parsed=parsed,
         processed=processed,
         catalog=catalog,
-        trace=tuple(trace),
+        trace=safe_trace,
         error=error,
     )
 
@@ -197,7 +202,7 @@ def save_debug_fixture(
         "processed": redact_sensitive(jsonable(processed_result)),
         "assertion": dict(assertion or DEFAULT_ASSERTION),
         "meta": {
-            "created_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),
+            "created_at": datetime.now(KST).isoformat(),
             "library_version": library_version,
             "source": "debug_ui",
         },
@@ -240,9 +245,15 @@ def jsonable(value: Any) -> Any:
     return value
 
 
-def redact_sensitive(value: Any) -> Any:
+def redact_sensitive(value: Any, *, secrets: Sequence[str] = ()) -> Any:
     """fixture에 남기면 안 되는 인증/토큰 값을 ``<REDACTED>``로 치환합니다."""
 
+    if isinstance(value, str):
+        redacted_text = _SENSITIVE_QUERY_PATTERN.sub(r"\1<REDACTED>", value)
+        for secret in secrets:
+            if secret:
+                redacted_text = _scrub_service_key(redacted_text, secret)
+        return redacted_text
     if isinstance(value, Mapping):
         redacted: dict[str, Any] = {}
         for key, item in value.items():
@@ -250,16 +261,16 @@ def redact_sensitive(value: Any) -> Any:
             if _is_sensitive_key(text_key):
                 redacted[text_key] = "<REDACTED>"
             else:
-                redacted[text_key] = redact_sensitive(item)
+                redacted[text_key] = redact_sensitive(item, secrets=secrets)
         return redacted
     if isinstance(value, list):
-        return [redact_sensitive(item) for item in value]
+        return [redact_sensitive(item, secrets=secrets) for item in value]
     if isinstance(value, tuple):
-        return tuple(redact_sensitive(item) for item in value)
+        return tuple(redact_sensitive(item, secrets=secrets) for item in value)
     return value
 
 
-def build_error(exc: Exception) -> dict[str, Any]:
+def build_error(exc: Exception, *, secrets: Sequence[str] = ()) -> dict[str, Any]:
     """예외를 UI/fixture에 저장 가능한 구조화된 오류 dict로 변환합니다.
 
     항상 ``type``/``message``/``traceback``을 담고, ``AirKoreaError`` 하위
@@ -283,7 +294,7 @@ def build_error(exc: Exception) -> dict[str, Any]:
         result_match = _RESULT_CODE_PATTERN.search(message)
         if result_match:
             payload["result_code"] = result_match.group(1)
-    return cast(dict[str, Any], redact_sensitive(payload))
+    return cast(dict[str, Any], redact_sensitive(payload, secrets=secrets))
 
 
 def _failure_kind(exc: AirKoreaError) -> str | None:

@@ -20,11 +20,13 @@ class FakeResponse:
         text: str = "",
         status_code: int = 200,
         json_error: bool = False,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         self._json_data = json_data
         self.text = text
         self.status_code = status_code
         self._json_error = json_error
+        self.headers = dict(headers or {})
 
     def json(self) -> Any:
         if self._json_error:

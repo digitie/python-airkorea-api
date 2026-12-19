@@ -61,3 +61,54 @@ def test_response_models_are_frozen_and_validated() -> None:
                 "pm10_value": "not-a-number",
             }
         )
+
+
+def test_enum_properties_normalize_aliases() -> None:
+    from airkorea.codes import InformCode, Pollutant
+    from airkorea.models import AirQualityStat, DustAlarm, ForecastNotice
+
+    stat = AirQualityStat(
+        data_time=None,
+        measurement_date=None,
+        station_name=None,
+        sido_name=None,
+        city_name=None,
+        item_code="PM2.5",
+        data_gubun=None,
+        so2_value=None,
+        co_value=None,
+        o3_value=None,
+        no2_value=None,
+        pm10_value=None,
+        pm25_value=None,
+    )
+    alarm = DustAlarm(
+        serial_number=None,
+        data_date=None,
+        district_name=None,
+        move_name=None,
+        item_code="pm10",
+        issue_gbn=None,
+        issue_date=None,
+        issue_time=None,
+        issue_value=None,
+        clear_date=None,
+        clear_time=None,
+        clear_value=None,
+        raw={},
+    )
+    notice = ForecastNotice(
+        data_time=None,
+        inform_code="pm2.5",
+        inform_data=None,
+        overall=None,
+        cause=None,
+        grade=None,
+        action=None,
+        image_urls=(),
+        raw={},
+    )
+
+    assert stat.item_code_enum is Pollutant.PM25
+    assert alarm.item_code_enum is Pollutant.PM10
+    assert notice.inform_code_enum is InformCode.PM25

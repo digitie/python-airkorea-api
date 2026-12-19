@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import inspect
 import random
+import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -88,7 +90,8 @@ class HttpClient:
             raise TypeError("session.get must be async")
         self._service_key = normalized_service_key
         self._session = cast(
-            AsyncSessionLike, session if session is not None else httpx.AsyncClient()
+            AsyncSessionLike,
+            session if session is not None else httpx.AsyncClient(follow_redirects=True),
         )
         self._owns_session = session is None
         self._timeout = timeout
@@ -163,6 +166,14 @@ class HttpClient:
             url,
             request_params,
         )
+        if response.status_code >= 300:
+            self._record_exchange(
+                url=url,
+                request_params=request_params,
+                response=response,
+                response_text=_scrub_service_key(response.text, self._service_key)[:300],
+            )
+            _raise_for_status(response, self._service_key)
         try:
             payload = response.json()
         except ValueError as exc:
@@ -172,6 +183,7 @@ class HttpClient:
                 response=response,
                 response_text=_scrub_service_key(response.text, self._service_key)[:300],
             )
+            _raise_for_xml_fault(response.text, self._service_key)
             _raise_for_plain_text(response.text, self._service_key)
             raise AirKoreaParseError(f"failed to parse JSON response: {exc}") from exc
 
@@ -234,7 +246,6 @@ class HttpClient:
             if response.status_code in TRANSIENT_STATUSES and attempt < self._retries:
                 await self._sleep_before_retry(attempt)
                 continue
-            _raise_for_status(response, self._service_key)
             return response
 
         raise AirKoreaNetworkError(str(last_error) if last_error else "request failed")
@@ -274,13 +285,13 @@ class HttpClient:
     ) -> None:
         exchange = HttpExchange(
             method="GET",
-            url=url,
+            url=_scrub_service_key(url, self._service_key),
             request_params=sanitize_request_params(request_params),
             status_code=response.status_code,
-            response_headers=_response_headers(response),
-            response_body=response_body,
-            response_json=response_json,
-            response_text=response_text,
+            response_headers=_scrub_headers(_response_headers(response), self._service_key),
+            response_body=_scrub_mapping(response_body, self._service_key),
+            response_json=_scrub_mapping(response_json, self._service_key),
+            response_text=_scrub_service_key(response_text, self._service_key),
         )
         self._exchanges.append(exchange)
         scope = self._exchange_scope.get()
@@ -305,9 +316,48 @@ def _scrub_service_key(text: str, service_key: str) -> str:
     return scrubbed
 
 
+def _scrub_value(value: Any, service_key: str) -> Any:
+    if not service_key:
+        return value
+    if isinstance(value, str):
+        return _scrub_service_key(value, service_key)
+    if isinstance(value, Mapping):
+        return {str(key): _scrub_value(item, service_key) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_scrub_value(item, service_key) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_scrub_value(item, service_key) for item in value)
+    return value
+
+
+def _scrub_headers(headers: Mapping[str, str], service_key: str) -> dict[str, str]:
+    return {
+        str(key): _scrub_service_key(str(value), service_key)
+        for key, value in headers.items()
+    }
+
+
+def _scrub_mapping(
+    value: Mapping[str, Any] | None,
+    service_key: str,
+) -> Mapping[str, Any] | None:
+    if value is None:
+        return None
+    return cast(Mapping[str, Any], _scrub_value(value, service_key))
+
+
+_RATE_LIMIT_WORD_PATTERN = re.compile(r"(?<![A-Z])LIMIT(?:ED)?(?![A-Z])")
+
+
+def _is_rate_limit_message(upper: str) -> bool:
+    return bool(_RATE_LIMIT_WORD_PATTERN.search(upper)) or "LIMITED_NUMBER_OF" in upper
+
+
 def _raise_for_status(response: ResponseLike, service_key: str) -> None:
     status = response.status_code
     text = _scrub_service_key(response.text, service_key)[:300]
+    if 300 <= status < 400:
+        raise AirKoreaRequestError(f"HTTP {status}: {text}")
     if status in {401, 403}:
         raise AirKoreaAuthError(f"HTTP {status}: {text}")
     if status == 429:
@@ -316,6 +366,27 @@ def _raise_for_status(response: ResponseLike, service_key: str) -> None:
         raise AirKoreaRequestError(f"HTTP {status}: {text}")
     if 500 <= status < 600:
         raise AirKoreaServerError(f"HTTP {status}: {text}")
+
+
+def _raise_for_xml_fault(text: str, service_key: str) -> None:
+    stripped = text.lstrip()
+    if not stripped.startswith("<"):
+        return
+    try:
+        root = ET.fromstring(stripped)
+    except ET.ParseError:
+        return
+    header = root if root.tag == "cmmMsgHeader" else root.find(".//cmmMsgHeader")
+    if header is None:
+        return
+    code = (header.findtext("returnReasonCode") or "").strip()
+    if not code or code == "00":
+        return
+    message = (
+        (header.findtext("returnAuthMsg") or "").strip()
+        or (header.findtext("errMsg") or "").strip()
+    )
+    _raise_for_result_code(code, message, service_key)
 
 
 def _raise_for_plain_text(text: str, service_key: str) -> None:
@@ -331,7 +402,7 @@ def _raise_for_plain_text(text: str, service_key: str) -> None:
     )
     if any(marker in upper for marker in auth_markers):
         raise AirKoreaAuthError(preview)
-    if "LIMIT" in upper or "LIMITED" in upper or "초과" in text:
+    if _is_rate_limit_message(upper) or "초과" in text:
         raise AirKoreaRateLimitError(preview)
 
 
@@ -381,12 +452,12 @@ def _extract_body(payload: Mapping[str, Any], service_key: str) -> Mapping[str, 
 def _raise_for_result_code(code: str, message: str, service_key: str) -> None:
     text = _scrub_service_key(f"AirKorea API returned {code}: {message}", service_key)
     upper = message.upper()
-    if code in {"20", "30", "31"} or "SERVICE_KEY" in upper:
+    if code in {"20", "30", "31", "32", "33"} or "SERVICE_KEY" in upper:
         raise AirKoreaAuthError(text)
     if code == "03":
         raise AirKoreaNoDataError(text)
-    if code == "22" or "LIMIT" in upper:
+    if code == "22" or _is_rate_limit_message(upper):
         raise AirKoreaRateLimitError(text)
-    if code in {"04", "99"}:
+    if code in {"01", "02", "04", "05", "99"}:
         raise AirKoreaServerError(text)
     raise AirKoreaRequestError(text)

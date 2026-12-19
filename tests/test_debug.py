@@ -118,3 +118,31 @@ def test_redact_sensitive_masks_nested_credentials() -> None:
     assert redacted["headers"]["Authorization"] == "<REDACTED>"
     assert redacted["headers"]["Accept"] == "application/json"
     assert redacted["query"]["ServiceKey"] == "<REDACTED>"
+
+
+def test_redact_sensitive_masks_query_credentials_in_strings() -> None:
+    url = "https://apis.data.go.kr/test?serviceKey=TOP_SECRET_VALUE&pageNo=1"
+    assert "TOP_SECRET_VALUE" not in redact_sensitive(url)
+    assert "serviceKey=<REDACTED>" in redact_sensitive(url)
+
+
+async def test_run_debug_method_scrubs_non_request_error_and_captures_http_error() -> None:
+    class BadUrlSession:
+        async def get(self, url, *, params, timeout):  # type: ignore[no-untyped-def]
+            raise RuntimeError(f"failed url={url}?serviceKey={params['serviceKey']}")
+
+    client = AirKoreaClient(service_key="SUPER_SECRET_123", session=BadUrlSession(), retries=0)
+    run = await run_debug_method(client, "station_measurements", {"station_name": "종로구"})
+
+    assert run.error is not None
+    assert "SUPER_SECRET_123" not in run.error["message"]
+    assert "SUPER_SECRET_123" not in run.error["traceback"]
+    assert all("SUPER_SECRET_123" not in entry for entry in run.trace)
+
+    err_session = FakeSession([FakeResponse(status_code=502, text="bad gateway")])
+    err_client = AirKoreaClient(service_key="SUPER_SECRET_123", session=err_session, retries=0)
+    err_run = await run_debug_method(err_client, "station_measurements", {"station_name": "종로구"})
+
+    assert err_run.error is not None
+    assert err_run.request["method"] == "GET"
+    assert err_run.response["status_code"] == 502

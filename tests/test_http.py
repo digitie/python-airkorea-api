@@ -213,3 +213,131 @@ def test_async_network_timeout_maps_to_network_error() -> None:
             await client.get_body("https://example.test", "endpoint", {})
 
     asyncio.run(run())
+
+
+async def test_default_httpx_client_follows_redirects() -> None:
+    client = HttpClient("KEY", retries=0)
+    try:
+        assert isinstance(client._session, httpx.AsyncClient)
+        assert client._session.follow_redirects is True
+    finally:
+        await client.aclose()
+
+
+async def test_3xx_response_raises_request_error_and_records_exchange() -> None:
+    session = FakeSession(
+        [
+            FakeResponse(
+                status_code=302,
+                text="redirecting with SECRET+KEY",
+                headers={"Location": "https://example.test/next?serviceKey=SECRET+KEY"},
+            )
+        ]
+    )
+    client = HttpClient("SECRET+KEY", session=session, retries=0)
+
+    with pytest.raises(AirKoreaRequestError):
+        await client.get_body("https://example.test", "endpoint", {})
+
+    assert client.last_exchange is not None
+    assert client.last_exchange.status_code == 302
+    assert "SECRET+KEY" not in client.last_exchange.response_text
+    assert "SECRET+KEY" not in client.last_exchange.response_headers["Location"]
+
+
+async def test_4xx_5xx_failure_records_exchange_with_scrubbed_headers() -> None:
+    session = FakeSession(
+        [
+            FakeResponse(
+                status_code=500,
+                text="boom SECRET_KEY_123",
+                headers={"X-Echo": "SECRET_KEY_123"},
+            )
+        ]
+    )
+    client = HttpClient("SECRET_KEY_123", session=session, retries=0)
+
+    with pytest.raises(AirKoreaServerError):
+        await client.get_body("https://example.test", "endpoint", {})
+
+    assert client.last_exchange is not None
+    assert client.last_exchange.status_code == 500
+    assert "SECRET_KEY_123" not in client.last_exchange.response_text
+    assert client.last_exchange.response_headers["X-Echo"] == "<REDACTED>"
+
+
+@pytest.mark.parametrize(
+    ("code", "auth_msg", "expected"),
+    [
+        ("03", "NODATA_ERROR", AirKoreaNoDataError),
+        ("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR", AirKoreaRateLimitError),
+        ("32", "UNREGISTERED_IP_ERROR", AirKoreaAuthError),
+        ("33", "UNSIGNED_CALL_ERROR", AirKoreaAuthError),
+        ("01", "APPLICATION_ERROR", AirKoreaServerError),
+        ("02", "DB_ERROR", AirKoreaServerError),
+        ("05", "SERVICETIME_OUT", AirKoreaServerError),
+        ("12", "NO_OPENAPI_SERVICE_ERROR", AirKoreaRequestError),
+    ],
+)
+async def test_xml_gateway_fault_maps_to_typed_exception(
+    code: str, auth_msg: str, expected: type[Exception]
+) -> None:
+    xml_body = (
+        "<OpenAPI_ServiceResponse><cmmMsgHeader>"
+        f"<errMsg>SERVICE ERROR</errMsg>"
+        f"<returnAuthMsg>{auth_msg}</returnAuthMsg>"
+        f"<returnReasonCode>{code}</returnReasonCode>"
+        "</cmmMsgHeader></OpenAPI_ServiceResponse>"
+    )
+    session = FakeSession([FakeResponse(json_error=True, text=xml_body)])
+    client = HttpClient("KEY", session=session, retries=0)
+
+    with pytest.raises(expected):
+        await client.get_body("https://example.test", "endpoint", {})
+
+
+@pytest.mark.parametrize("text", ["unlimited html error page", "comma-delimited response"])
+async def test_plain_text_does_not_false_positive_on_limit_substrings(text: str) -> None:
+    session = FakeSession([FakeResponse(json_error=True, text=text)])
+    client = HttpClient("KEY", session=session, retries=0)
+
+    with pytest.raises(AirKoreaParseError):
+        await client.get_body("https://example.test", "endpoint", {})
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("01", AirKoreaServerError),
+        ("02", AirKoreaServerError),
+        ("05", AirKoreaServerError),
+        ("32", AirKoreaAuthError),
+        ("33", AirKoreaAuthError),
+    ],
+)
+async def test_additional_result_code_mappings(code: str, expected: type[Exception]) -> None:
+    session = FakeSession([FakeResponse(json_data=error_payload(code, "ERROR"))])
+    client = HttpClient("KEY", session=session, retries=0)
+
+    with pytest.raises(expected):
+        await client.get_body("https://example.test", "endpoint", {})
+
+
+async def test_exchange_scrubs_service_key_in_response_json() -> None:
+    session = FakeSession(
+        [
+            FakeResponse(
+                json_data=payload(
+                    [{"stationName": "종로구", "echo": "raw=MY_SECRET/KEY enc=MY_SECRET%2FKEY"}]
+                )
+            )
+        ]
+    )
+    client = HttpClient("MY_SECRET/KEY", session=session, retries=0)
+
+    await client.get_body("https://example.test", "endpoint", {})
+
+    assert client.last_exchange is not None
+    dumped = str(client.last_exchange.response_json)
+    assert "MY_SECRET/KEY" not in dumped
+    assert "MY_SECRET%2FKEY" not in dumped
