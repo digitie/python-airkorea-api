@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
@@ -45,6 +46,9 @@ class TmPoint:
     tm_x: float
     tm_y: float
 
+    def __post_init__(self) -> None:
+        validate_tm_point(self.tm_x, self.tm_y)
+
     @property
     def x(self) -> float:
         return self.tm_x
@@ -66,10 +70,19 @@ TmPointLike = TmPoint | tuple[float, float] | Mapping[str, Any]
 
 
 def validate_latlon(lat: float, lon: float) -> None:
-    if not -90.0 <= lat <= 90.0:
+    if isinstance(lat, bool) or isinstance(lon, bool):
+        raise ValueError("lat and lon must be numeric, not bool")
+    if not math.isfinite(lat) or not -90.0 <= lat <= 90.0:
         raise ValueError("lat must be between -90 and 90")
-    if not -180.0 <= lon <= 180.0:
+    if not math.isfinite(lon) or not -180.0 <= lon <= 180.0:
         raise ValueError("lon must be between -180 and 180")
+
+
+def validate_tm_point(tm_x: float, tm_y: float) -> None:
+    if isinstance(tm_x, bool) or isinstance(tm_y, bool):
+        raise ValueError("tm_x and tm_y must be numeric, not bool")
+    if not math.isfinite(tm_x) or not math.isfinite(tm_y):
+        raise ValueError("tm_x and tm_y must be finite numbers")
 
 
 def coerce_latlon(
@@ -177,6 +190,7 @@ def tm_to_wgs84(
 ) -> tuple[float, float]:
     """AirKorea 레거시 TM 좌표를 WGS84 위경도로 변환합니다."""
 
+    validate_tm_point(tm_x, tm_y)
     transformer = _transformer(source_crs, WGS84_CRS)
     lon, lat = transformer.transform(tm_x, tm_y)
     return float(lat), float(lon)

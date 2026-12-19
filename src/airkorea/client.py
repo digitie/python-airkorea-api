@@ -12,6 +12,7 @@ from typing import Any
 from airkorea._convert import (
     parse_data_time,
     strip_or_none,
+    to_date_or_month_or_none,
     to_date_or_none,
     to_float_or_none,
     to_int_or_none,
@@ -117,6 +118,16 @@ SUPPORTED_ENDPOINTS = {
 
 
 
+_STATS_POLLUTANTS = (
+    Pollutant.SO2,
+    Pollutant.CO,
+    Pollutant.O3,
+    Pollutant.NO2,
+    Pollutant.PM10,
+    Pollutant.PM25,
+)
+
+
 class AirKoreaClient:
     """한국환경공단 AirKorea 공개 API 비동기 클라이언트."""
 
@@ -143,6 +154,7 @@ class AirKoreaClient:
         english_station_base_url: str = DEFAULT_ENGLISH_STATION_BASE_URL,
         schema_drift: SchemaDriftMode = "raise",
     ) -> None:
+        validated_schema_drift: SchemaDriftMode = validate_schema_drift_mode(schema_drift)
         resolved_service_key = _resolve_service_key(service_key)
         self._http = HttpClient(
             resolved_service_key,
@@ -164,7 +176,7 @@ class AirKoreaClient:
         self.background_base_url = background_base_url
         self.english_measurement_base_url = english_measurement_base_url
         self.english_station_base_url = english_station_base_url
-        self.schema_drift: SchemaDriftMode = validate_schema_drift_mode(schema_drift)
+        self.schema_drift: SchemaDriftMode = validated_schema_drift
         self.closed = False
 
     async def __aenter__(self) -> AirKoreaClient:
@@ -253,9 +265,9 @@ class AirKoreaClient:
         body = await self._pollution(
             "getCtprvnRltmMesureDnsty",
             {
-                "sidoName": validate_sido_name(sido_name),
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "sidoName": validate_sido_name(sido_name, allow_nationwide=True),
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
                 "ver": ver,
             },
         )
@@ -450,11 +462,11 @@ class AirKoreaClient:
         body = await self._stats(
             "getCtprvnMesureLIst",
             {
-                "itemCode": normalize_pollutant_code(item_code),
+                "itemCode": normalize_pollutant_code(item_code, allowed=_STATS_POLLUTANTS),
                 "dataGubun": normalize_stats_data_gubun(data_gubun),
                 "searchCondition": normalize_stats_search_condition(search_condition),
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
             },
         )
         rows = self._rows(body, "getCtprvnMesureLIst")
@@ -462,7 +474,7 @@ class AirKoreaClient:
 
     async def city_average_stats(
         self,
-        sido_name: str,
+        sido_name: str | SidoName,
         *,
         item_code: str | Pollutant | None = None,
         data_gubun: str | StatsDataGubun | None = None,
@@ -475,12 +487,12 @@ class AirKoreaClient:
         body = await self._stats(
             "getCtprvnMesureSidoLIst",
             {
-                "sidoName": _required_text(sido_name, "sido_name"),
-                "itemCode": normalize_pollutant_code(item_code),
+                "sidoName": validate_sido_name(sido_name),
+                "itemCode": normalize_pollutant_code(item_code, allowed=_STATS_POLLUTANTS),
                 "dataGubun": _optional_stats_data_gubun(data_gubun),
                 "searchCondition": normalize_stats_search_condition(search_condition),
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
             },
         )
         rows = self._rows(body, "getCtprvnMesureSidoLIst")
@@ -524,11 +536,11 @@ class AirKoreaClient:
         body = await self._stats(
             "getMsrstnAcctoRMmrg",
             {
-                "inqBginDt": _date8_param(inquiry_begin_date, "inquiry_begin_date"),
-                "inqEndDt": _date8_param(inquiry_end_date, "inquiry_end_date"),
+                "inqBginDt": _date_or_month_param(inquiry_begin_date, "inquiry_begin_date"),
+                "inqEndDt": _date_or_month_param(inquiry_end_date, "inquiry_end_date"),
                 "msrstnName": station_name,
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
             },
         )
         rows = self._rows(body, "getMsrstnAcctoRMmrg")
@@ -587,13 +599,13 @@ class AirKoreaClient:
         body = await self._alarm(
             "getUlfptcaAlarmInfo",
             {
-                "year": _year_param(year),
+                "year": _year_param(year, required=True),
                 "itemCode": normalize_pollutant_code(
                     item_code,
                     allowed=(Pollutant.PM10, Pollutant.PM25),
                 ),
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
             },
         )
         rows = self._rows(body, "getUlfptcaAlarmInfo")
@@ -611,9 +623,9 @@ class AirKoreaClient:
         body = await self._user_support(
             "getSvckeyDalyStats",
             {
-                "searchDate": _date_param(search_date),
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "searchDate": _date_param(search_date, required=True),
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
             },
         )
         rows = self._rows(body, "getSvckeyDalyStats")
@@ -631,9 +643,9 @@ class AirKoreaClient:
         body = await self._high_pm25_forecast(
             "getMinuDustFrcstDspth50Over",
             {
-                "searchDate": _date_param(search_date),
-                "pageNo": page_no,
-                "numOfRows": num_of_rows,
+                "searchDate": _date_param(search_date, required=True),
+                "pageNo": _positive_int(page_no, "page_no"),
+                "numOfRows": _positive_int(num_of_rows, "num_of_rows"),
             },
         )
         rows = self._rows(body, "getMinuDustFrcstDspth50Over")
@@ -793,25 +805,35 @@ class AirKoreaClient:
         )
 
     async def _pollution(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.pollution_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.pollution_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _station(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.station_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.station_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _stats(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.stats_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.stats_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _occurrence(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.occurrence_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.occurrence_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _alarm(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.alarm_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.alarm_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _user_support(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
         return await self._http.get_body(
             self.user_support_base_url,
             endpoint,
-            params,
+            _validated_page_mapping(params),
             service_key_param="ServiceKey",
         )
 
@@ -820,23 +842,33 @@ class AirKoreaClient:
         endpoint: str,
         params: Mapping[str, Any],
     ) -> Mapping[str, Any]:
-        return await self._http.get_body(self.high_pm25_forecast_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.high_pm25_forecast_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _cai(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.cai_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.cai_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _background(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.background_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.background_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _english_measurement(
         self,
         endpoint: str,
         params: Mapping[str, Any],
     ) -> Mapping[str, Any]:
-        return await self._http.get_body(self.english_measurement_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.english_measurement_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     async def _english_station(self, endpoint: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
-        return await self._http.get_body(self.english_station_base_url, endpoint, params)
+        return await self._http.get_body(
+            self.english_station_base_url, endpoint, _validated_page_mapping(params)
+        )
 
     def _rows(
         self,
@@ -964,9 +996,10 @@ def _page_params(
 ) -> dict[str, Any]:
     request_params = dict(params or {})
     if page_no is not None:
-        request_params["pageNo"] = page_no
+        request_params["pageNo"] = _positive_int(page_no, "page_no")
     if num_of_rows is not None:
-        request_params["numOfRows"] = num_of_rows
+        request_params["numOfRows"] = _positive_int(num_of_rows, "num_of_rows")
+    _validated_page_mapping(request_params)
     return request_params
 
 
@@ -1005,7 +1038,10 @@ def parse_measurement(
     try:
         khai_grade = to_int_or_none(row.get("khaiGrade"))
         return AirQualityMeasurement(
-            station_name=_required_text(row.get("stationName") or station_name, "stationName"),
+            station_name=_required_text(
+                strip_or_none(row.get("stationName")) or station_name,
+                "stationName",
+            ),
             data_time=parse_data_time(row.get("dataTime")),
             mang_name=strip_or_none(row.get("mangName")),
             sido_name=strip_or_none(row.get("sidoName")),
@@ -1103,7 +1139,7 @@ def _forecast_notice(row: Mapping[str, Any]) -> ForecastNotice:
             data_time=strip_or_none(row.get("dataTime")),
             inform_code=strip_or_none(row.get("informCode")),
             inform_data=to_date_or_none(row.get("informData")),
-            overall=strip_or_none(row.get("informOverall") or row.get("infornOverall")),
+            overall=_text(row, "informOverall", "infornOverall"),
             cause=strip_or_none(row.get("informCause")),
             grade=strip_or_none(row.get("informGrade")),
             action=strip_or_none(row.get("actionKnack")),
@@ -1116,7 +1152,7 @@ def _forecast_notice(row: Mapping[str, Any]) -> ForecastNotice:
 
 def _weekly_forecast(row: Mapping[str, Any]) -> WeeklyForecastNotice:
     return WeeklyForecastNotice(
-        presented_at=strip_or_none(row.get("presnatnDt") or row.get("presentnDt")),
+        presented_at=_text(row, "presnatnDt", "presentnDt"),
         first_date=strip_or_none(row.get("frcstOneDt")),
         first_content=strip_or_none(row.get("frcstOneCn")),
         second_date=strip_or_none(row.get("frcstTwoDt")),
@@ -1133,7 +1169,7 @@ def _air_quality_stat(row: Mapping[str, Any]) -> AirQualityStat:
     try:
         return AirQualityStat(
             data_time=_data_time(row, "dataTime"),
-            measurement_date=_date_value(row, "msurDt", "msrmtYmd", "dataDate"),
+            measurement_date=_date_or_month_value(row, "msurDt", "msrmtYmd", "dataDate"),
             station_name=_text(row, "msrstnName", "stationName", "msrstnNm"),
             sido_name=_text(row, "sidoName", "sidoNm"),
             city_name=_text(row, "cityName", "sggName", "districtName"),
@@ -1311,12 +1347,36 @@ def _optional_stats_data_gubun(value: str | StatsDataGubun | None) -> str | None
     return normalize_stats_data_gubun(value)
 
 
-def _date_param(value: str | date | None) -> str | None:
+def _positive_int(value: int, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{field} must be >= 1")
+    return value
+
+
+def _validated_page_mapping(params: Mapping[str, Any]) -> Mapping[str, Any]:
+    for key, field in (("pageNo", "page_no"), ("numOfRows", "num_of_rows")):
+        if key in params and params[key] is not None:
+            _positive_int(params[key], field)
+    return params
+
+
+def _date_param(
+    value: str | date | None,
+    field: str = "search_date",
+    *,
+    required: bool = False,
+) -> str | None:
     if value is None:
+        if required:
+            raise ValueError(f"{field} is required")
         return None
     if isinstance(value, date):
-        return value.isoformat()
-    return _required_text(value, "search_date")
+        return value.strftime("%Y-%m-%d")
+    text = _required_text(value, field)
+    parsed = to_date_or_none(text)
+    if parsed is None:
+        raise ValueError(f"{field} is required")
+    return parsed.strftime("%Y-%m-%d")
 
 
 def _date8_param(value: str | date, field: str) -> str:
@@ -1327,9 +1387,30 @@ def _date8_param(value: str | date, field: str) -> str:
     return parsed.strftime("%Y%m%d") if parsed is not None else text
 
 
-def _year_param(value: int | str | None) -> str | None:
+def _date_or_month_param(value: str | date, field: str) -> str:
+    if isinstance(value, date):
+        return value.strftime("%Y%m%d")
+    text = _required_text(value, field)
+    for fmt, out_fmt in (
+        ("%Y-%m-%d", "%Y%m%d"),
+        ("%Y%m%d", "%Y%m%d"),
+        ("%Y-%m", "%Y%m"),
+        ("%Y%m", "%Y%m"),
+    ):
+        try:
+            return datetime.strptime(text, fmt).strftime(out_fmt)
+        except ValueError:
+            continue
+    raise ValueError(f"invalid date or month value for {field}: {value!r}")
+
+
+def _year_param(value: int | str | None, *, required: bool = False) -> str | None:
     if value is None:
+        if required:
+            raise ValueError("year is required")
         return None
+    if isinstance(value, bool):
+        raise ValueError("year must be a four-digit year")
     text = _required_text(value, "year")
     if len(text) != 4 or not text.isdigit():
         raise ValueError("year must be a four-digit year")
@@ -1358,6 +1439,10 @@ def _int(row: Mapping[str, Any], *keys: str) -> int | None:
 
 def _date_value(row: Mapping[str, Any], *keys: str) -> date | None:
     return to_date_or_none(_first(row, *keys))
+
+
+def _date_or_month_value(row: Mapping[str, Any], *keys: str) -> date | None:
+    return to_date_or_month_or_none(_first(row, *keys))
 
 
 def _data_time(row: Mapping[str, Any], *keys: str) -> datetime | None:

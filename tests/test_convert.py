@@ -91,3 +91,20 @@ def test_parse_data_time(value: str, expected: str) -> None:
 def test_parse_data_time_rejects_bad_value() -> None:
     with pytest.raises(ValueError):
         parse_data_time("2026/04/30 14:00")
+
+
+@pytest.mark.parametrize("value", ["inf", "-inf", "Infinity", "-Infinity"])
+def test_non_finite_numeric_values_raise_value_error(value: str) -> None:
+    with pytest.raises(ValueError):
+        to_float_or_none(value)
+    with pytest.raises(ValueError):
+        to_int_or_none(value)
+
+
+def test_to_date_or_month_or_none_handles_month_granularity() -> None:
+    from airkorea._convert import to_date_or_month_or_none
+
+    assert to_date_or_month_or_none("2026-04") == date(2026, 4, 1)
+    assert to_date_or_month_or_none("202604") == date(2026, 4, 1)
+    assert to_date_or_month_or_none("2026-04-30") == date(2026, 4, 30)
+    assert to_date_or_month_or_none("-") is None

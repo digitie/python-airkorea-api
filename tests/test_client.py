@@ -624,7 +624,7 @@ def test_async_client_covers_all_typed_methods() -> None:
         assert await air.measurement_near(lat=37.5665, lon=126.9780) is not None
         sido_stats = await air.sido_average_stats(item_code=Pollutant.PM10)
         assert sido_stats[0].region_values["seoul"] == 35.0
-        assert (await air.city_average_stats("Seoul"))[0].city_name == "Gangnam-gu"
+        assert (await air.city_average_stats("서울"))[0].city_name == "Gangnam-gu"
         daily_stats = await air.station_daily_stats(date(2026, 4, 1), date(2026, 4, 30))
         assert daily_stats[0].pm25_value == 18.0
         assert (await air.station_monthly_stats("20260401", "20260430"))[0].pm25_value == 21.0
@@ -643,3 +643,145 @@ def test_async_client_covers_all_typed_methods() -> None:
         assert raw_page.items[0]["stationName"] == "raw"
 
     asyncio.run(run())
+
+
+def test_invalid_schema_drift_validates_before_allocating_http_client(monkeypatch) -> None:
+    constructed = False
+
+    def fail_if_called(*args: object, **kwargs: object) -> object:
+        nonlocal constructed
+        constructed = True
+        raise AssertionError("HttpClient should not be constructed for invalid schema_drift")
+
+    monkeypatch.setattr("airkorea.client.HttpClient", fail_if_called)
+
+    with pytest.raises(ValueError):
+        AirKoreaClient(service_key="KEY", schema_drift="invalid")  # type: ignore[arg-type]
+
+    assert constructed is False
+
+
+async def test_date_param_handles_datetime_normalization_and_required_validation() -> None:
+    from datetime import datetime
+
+    session = FakeSession(
+        [
+            FakeResponse(json_data=payload([])),
+            FakeResponse(json_data=payload([])),
+        ]
+    )
+    client = AirKoreaClient(service_key="KEY", session=session, retries=0)
+
+    await client.forecast_notices(search_date=datetime(2026, 4, 30, 14, 30))
+    await client.weekly_forecasts(search_date="20260430")
+
+    assert session.calls[0].params["searchDate"] == "2026-04-30"
+    assert session.calls[1].params["searchDate"] == "2026-04-30"
+
+    with pytest.raises(ValueError):
+        await client.forecast_notices(search_date="not-a-date")
+    with pytest.raises(ValueError):
+        await client.traffic_stats(None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        await client.high_pm25_forecasts(None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        await client.dust_alarms(None)  # type: ignore[arg-type]
+
+
+@pytest.mark.filterwarnings("ignore::airkorea.AirKoreaSchemaDriftWarning")
+async def test_station_monthly_stats_accepts_and_parses_month_granularity() -> None:
+    session = FakeSession(
+        [
+            FakeResponse(
+                json_data=payload(
+                    [{"msurDt": "2026-04", "msrstnName": "종로구", "pm25Value": "18"}]
+                )
+            )
+        ]
+    )
+    client = AirKoreaClient(service_key="KEY", session=session, retries=0, schema_drift="warn")
+
+    rows = await client.station_monthly_stats("2026-04", "202604")
+
+    assert session.last_call.params["inqBginDt"] == "202604"
+    assert session.last_call.params["inqEndDt"] == "202604"
+    assert rows[0].measurement_date == date(2026, 4, 1)
+
+
+async def test_nationwide_sido_and_stats_validation() -> None:
+    session = FakeSession([FakeResponse(json_data=payload([measurement_row()]))])
+    client = AirKoreaClient(service_key="KEY", session=session, retries=0)
+
+    rows = await client.sido_measurements("전국")
+    assert rows[0].station_name == "종로구"
+    assert session.last_call.params["sidoName"] == "전국"
+
+    with pytest.raises(ValueError):
+        await client.city_average_stats("전국")
+    with pytest.raises(ValueError):
+        await client.city_average_stats("서울특별시")
+    with pytest.raises(ValueError):
+        await client.sido_average_stats(item_code=Pollutant.KHAI)
+    with pytest.raises(ValueError):
+        await client.city_average_stats("서울", item_code="KHAI")
+    with pytest.raises(ValueError):
+        await client.station_measurements("종로구", page_no=0)
+    with pytest.raises(ValueError):
+        await client.call("MsrstnInfoInqireSvc", "getMsrstnList", num_of_rows=0)
+    with pytest.raises(ValueError):
+        await client.call("MsrstnInfoInqireSvc", "getMsrstnList", page_no=True)
+
+
+async def test_placeholder_fallback_uses_backup_field_or_argument() -> None:
+    from airkorea import parse_measurement
+
+    row = measurement_row()
+    row["stationName"] = "-"
+    parsed = parse_measurement(row, station_name="종로구")
+    assert parsed.station_name == "종로구"
+
+    session = FakeSession(
+        [
+            FakeResponse(
+                json_data=payload(
+                    [
+                        {
+                            "dataTime": "2026-04-30 11시 발표",
+                            "informCode": "PM10",
+                            "informData": "2026-04-30",
+                            "informOverall": "-",
+                            "infornOverall": "대체로 보통",
+                            "informCause": "대기 정체",
+                            "informGrade": "서울: 보통",
+                            "actionKnack": "-",
+                        }
+                    ]
+                )
+            ),
+            FakeResponse(
+                json_data=payload(
+                    [
+                        {
+                            "presnatnDt": "-",
+                            "presentnDt": "2026-04-30",
+                            "frcstOneDt": "2026-05-01",
+                            "frcstOneCn": "전국: 보통",
+                            "frcstTwoDt": "2026-05-02",
+                            "frcstTwoCn": "전국: 좋음",
+                            "frcstThreeDt": "2026-05-03",
+                            "frcstThreeCn": "",
+                            "frcstFourDt": "2026-05-04",
+                            "frcstFourCn": "",
+                        }
+                    ]
+                )
+            ),
+        ]
+    )
+    client = AirKoreaClient(service_key="KEY", session=session, retries=0)
+
+    notices = await client.forecast_notices()
+    weekly = await client.weekly_forecasts()
+
+    assert notices[0].overall == "대체로 보통"
+    assert weekly[0].presented_at == "2026-04-30"

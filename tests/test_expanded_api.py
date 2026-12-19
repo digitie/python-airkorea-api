@@ -81,7 +81,7 @@ async def test_statistics_methods_map_params_and_models() -> None:
         data_gubun=StatsDataGubun.DAILY,
         search_condition=StatsSearchCondition.WEEK,
     )
-    cities = await client.city_average_stats("Seoul", item_code="PM10")
+    cities = await client.city_average_stats("서울", item_code="PM10")
     daily = await client.station_daily_stats(
         date(2026, 4, 1), "2026-04-30", station_name="Jongno-gu"
     )

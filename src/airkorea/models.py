@@ -8,7 +8,13 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from airkorea.codes import AirQualityGrade, InformCode, Pollutant
+from airkorea.codes import (
+    AirQualityGrade,
+    InformCode,
+    Pollutant,
+    normalize_inform_code,
+    normalize_pollutant_code,
+)
 from airkorea.coords import LatLon
 
 RawRecord = Mapping[str, Any]
@@ -173,8 +179,11 @@ class ForecastNotice(AirKoreaModel):
 
     @property
     def inform_code_enum(self) -> InformCode | None:
+        if self.inform_code is None:
+            return None
         try:
-            return InformCode(self.inform_code)
+            normalized = normalize_inform_code(self.inform_code)
+            return InformCode(normalized) if normalized is not None else None
         except ValueError:
             return None
 
@@ -215,8 +224,11 @@ class AirQualityStat(AirKoreaModel):
 
     @property
     def item_code_enum(self) -> Pollutant | None:
+        if self.item_code is None:
+            return None
         try:
-            return Pollutant(self.item_code)
+            normalized = normalize_pollutant_code(self.item_code)
+            return Pollutant(normalized) if normalized is not None else None
         except ValueError:
             return None
 
@@ -257,8 +269,11 @@ class DustAlarm(AirKoreaModel):
 
     @property
     def item_code_enum(self) -> Pollutant | None:
+        if self.item_code is None:
+            return None
         try:
-            return Pollutant(self.item_code)
+            normalized = normalize_pollutant_code(self.item_code)
+            return Pollutant(normalized) if normalized is not None else None
         except ValueError:
             return None
 

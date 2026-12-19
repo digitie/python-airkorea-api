@@ -198,10 +198,15 @@ def normalize_stats_search_condition(value: str | StatsSearchCondition) -> str:
     return code
 
 
-def validate_sido_name(value: str | SidoName) -> str:
+def validate_sido_name(
+    value: str | SidoName,
+    *,
+    allow_nationwide: bool = False,
+) -> str:
     name = _enum_or_text(value)
-    if name not in SIDO_NAMES:
-        raise ValueError(f"sido_name must be one of {sorted(SIDO_NAMES)}")
+    allowed = SIDO_NAMES | {"전국"} if allow_nationwide else SIDO_NAMES
+    if name not in allowed:
+        raise ValueError(f"sido_name must be one of {sorted(allowed)}")
     return name
 
 

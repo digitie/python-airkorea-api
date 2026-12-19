@@ -80,3 +80,21 @@ def test_resolve_airkorea_tm_rejects_mixed_coordinate_modes() -> None:
 def test_validate_latlon_rejects_out_of_range(lat: float, lon: float) -> None:
     with pytest.raises(ValueError):
         validate_latlon(lat, lon)
+
+
+@pytest.mark.parametrize(
+    ("tm_x", "tm_y"),
+    [
+        (float("nan"), 100.0),
+        (100.0, float("inf")),
+        (True, 100.0),
+    ],
+)
+def test_tm_point_rejects_non_finite_or_bool(tm_x: float, tm_y: float) -> None:
+    with pytest.raises(ValueError):
+        TmPoint(tm_x, tm_y)
+
+
+def test_validate_latlon_rejects_bool() -> None:
+    with pytest.raises(ValueError):
+        validate_latlon(True, 127.0)

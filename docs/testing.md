@@ -49,5 +49,5 @@ fixture 형식과 Web UI 연동 방식은 `docs/debug-fixtures.md`에 정리합�
 - rate limit과 포털 장애를 고려해 CI 기본 경로에서는 실행하지 않는다.
 
 ```bash
-AIRKOREA_RUN_LIVE=1 DATA_GO_KR_SERVICE_KEY=<decoded service key> python -m pytest tests/test_live_api.py
+AIRKOREA_RUN_LIVE=1 DATA_GO_KR_SERVICE_KEY=<decoded service key> python -m pytest -m integration tests/test_live_api.py
 ```
