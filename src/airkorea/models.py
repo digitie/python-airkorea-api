@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime, timezone
-from typing import Any, Generic, TypeVar
+from datetime import UTC, date, datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,7 +18,6 @@ from airkorea.codes import (
 from airkorea.coords import LatLon
 
 RawRecord = Mapping[str, Any]
-T = TypeVar("T")
 
 
 class AirKoreaModel(BaseModel):
@@ -34,10 +33,10 @@ class AirKoreaCallContext(AirKoreaModel):
     service_name: str | None = None
     endpoint: str | None = None
     request_params: RawRecord = Field(default_factory=dict)
-    collected_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    collected_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class AirKoreaPage(AirKoreaModel, Generic[T]):
+class AirKoreaPage[T](AirKoreaModel):
     """페이지 정보가 있는 AirKorea 원본 응답 페이지."""
 
     items: tuple[T, ...]

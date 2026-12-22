@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from airkorea.metadata import (
     is_credential_param,
@@ -29,7 +29,7 @@ def test_sanitize_request_params_removes_common_credential_keys() -> None:
 
 
 def test_make_call_context_is_sanitized_and_timestamped() -> None:
-    collected_at = datetime(2026, 5, 7, tzinfo=timezone.utc)
+    collected_at = datetime(2026, 5, 7, tzinfo=UTC)
 
     context = make_call_context(
         service_name="MsrstnInfoInqireSvc",

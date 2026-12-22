@@ -49,7 +49,7 @@ F:\dev\python-airkorea-api\
 └── docs/                 # decisions, journal, tasks, resume 등 에이전트 문서
 ```
 
-* Python 3.10 이상 지원.
+* Python 3.12 이상 지원.
 * 주요 의존성: `pydantic`, `pyproj`, `httpx`.
 
 ---

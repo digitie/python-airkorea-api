@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from typing import Any, TypeVar
+from typing import Any
 
 from airkorea.exceptions import AirKoreaNoDataError
 from airkorea.models import AirKoreaPage
-
-T = TypeVar("T")
 
 
 def has_next_page(body: Mapping[str, Any]) -> bool:
@@ -31,9 +29,7 @@ def next_page_no(body: Mapping[str, Any]) -> int | None:
     return _int_from_body(body, "pageNo", default=1) + 1
 
 
-
-
-async def iter_paginated_pages(
+async def iter_paginated_pages[T](
     fetch_page: Callable[[int, int], Awaitable[AirKoreaPage[T]]],
     *,
     page_no: int = 1,

@@ -31,6 +31,8 @@ DTO·raw·코드·시각·기존 오류 의미를 유지하며 네트워크 호�
 
 ## [Unreleased]
 
+- Python 기준을 3.12로 올렸다(`requires-python >=3.12`). 쓰는 앱이 모두 3.12다. CI도 3.12 하나로 돌린다. 공개 API와 해석 결과는 그대로다.
+
 ### Changed
 - AirKoreaClient를 async 전용으로 통합하고 모든 네트워크 조회·debug 호출과 페이지 순회를 비동기로 제공한다.
 - aio()/aio_from_env()/AsyncAirKoreaClient 및 동기 close()/with를 제거한다. aclose()/async with로 이전한다.
