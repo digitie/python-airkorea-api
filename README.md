@@ -1,6 +1,6 @@
 # python-airkorea-api
 
-![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)
+![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![GPL-3.0-or-later 라이선스](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)
 ![Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)
 
@@ -36,7 +36,7 @@ README는 빠른 시작 안내만 다룹니다. 세부 내용은 아래 문서�
 
 ## 설치
 
-Python 3.10 이상이 필요합니다.
+Python 3.12 이상이 필요합니다.
 
 ```bash
 pip install python-airkorea-api

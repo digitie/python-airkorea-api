@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from enum import Enum, IntEnum
+from enum import Enum, IntEnum, StrEnum
 from typing import Any
 
 
-class _AirKoreaStrEnum(str, Enum):
+class _AirKoreaStrEnum(StrEnum):
     """기존 문자열 기반 코드와 자연스럽게 섞이는 문자열 enum."""
-
-    def __str__(self) -> str:
-        return str(self.value)
 
 
 class AirQualityGrade(IntEnum):
